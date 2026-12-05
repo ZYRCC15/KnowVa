@@ -1,1 +1,8 @@
-import React from 'react';import{createRoot}from'react-dom/client';import{BrowserRouter}from'react-router-dom';import App from './App.jsx';import './styles.css';createRoot(document.getElementById('root')).render(<BrowserRouter><App/></BrowserRouter>);
+// Application entry point: mounts React inside BrowserRouter and loads global styles
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
+import App from './App.jsx';
+import './styles/index.css';
+
+createRoot(document.getElementById('root')).render(<BrowserRouter><App /></BrowserRouter>);
