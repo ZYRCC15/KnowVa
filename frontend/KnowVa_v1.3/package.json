@@ -20,7 +20,8 @@
     "qa:v113": "node scripts/qa-v113.cjs",
     "qa:v114": "node scripts/qa-v114.cjs",
     "qa:v115": "node scripts/qa-v115.cjs",
-    "qa:v116": "node scripts/qa-v116.cjs"
+    "qa:v116": "node scripts/qa-v116.cjs",
+    "qa:all": "npm run qa:smoke && npm run qa:v14 && npm run qa:v15 && npm run qa:v16 && npm run qa:v17 && npm run qa:v18 && npm run qa:v19 && npm run qa:v110 && npm run qa:v111 && npm run qa:v112 && npm run qa:v113 && npm run qa:v114 && npm run qa:v115 && npm run qa:v116"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^4.7.0",

@@ -1,4 +1,4 @@
-# KnowVa Frontend Architecture Guide (Beginner-Friendly)
+# KnowVa Frontend Architecture Guide
 
 Welcome! This codebase was refactored from a single 2,500-line `App.jsx` file into a clean, modular React folder structure so the team can find, edit, and debug features without stepping on each other's toes.
 
