@@ -1,0 +1,36 @@
+{
+  "name": "knowva-uxpilot-frontend",
+  "version": "1.16.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "qa:smoke": "node scripts/qa-smoke.cjs",
+    "qa:v14": "node scripts/qa-v14.cjs",
+    "qa:v15": "node scripts/qa-v15.cjs",
+    "qa:v16": "node scripts/qa-v16.cjs",
+    "qa:v17": "node scripts/qa-v17.cjs",
+    "qa:v18": "node scripts/qa-v18.cjs",
+    "qa:v19": "node scripts/qa-v19.cjs",
+    "qa:v110": "node scripts/qa-v110.cjs",
+    "qa:v111": "node scripts/qa-v111.cjs",
+    "qa:v112": "node scripts/qa-v112.cjs",
+    "qa:v113": "node scripts/qa-v113.cjs",
+    "qa:v114": "node scripts/qa-v114.cjs",
+    "qa:v115": "node scripts/qa-v115.cjs",
+    "qa:v116": "node scripts/qa-v116.cjs"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "^4.7.0",
+    "vite": "^5.4.21",
+    "typescript": "^5.8.3",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.1",
+    "lucide-react": "^0.468.0",
+    "recharts": "^2.15.4"
+  },
+  "devDependencies": {}
+}

@@ -1,0 +1,3 @@
+KNOWVA v1.10 — FINAL FRONTEND
+VITE_KNOWVA_MODE=production
+Requires backend/database. No demo role access.
