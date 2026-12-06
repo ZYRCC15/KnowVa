@@ -109,7 +109,7 @@ export default function Shell({ ctx }) {
 
   return (
     <div className="shell">
-      // Role-specific sidebar navigation menu, user profile shortcut, sign-out button, and demo role switcher.
+      {/* Role-specific sidebar navigation menu, user profile shortcut, sign-out button, and demo role switcher. */}
       <aside className={'sidebar ' + (mobile ? 'sidebar-open' : '')}>
         <div className="sidebar-logo"><Logo /></div>
         <div className="side-section-label">
