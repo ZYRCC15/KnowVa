@@ -7,23 +7,26 @@ const STATUS_TO_STAGE = {
     DRAFT: 'Draft',
     SUBMITTED: 'Submitted',
     UNDER_REVIEW: 'Under Review',
-    REVISION_REQUESTED: 'Revision Requested',
+    REVISION_REQUESTED: 'Revision Required',
     APPROVED: 'Approved',
     REJECTED: 'Rejected',
 };
 
 // Formats a database research_projects row into the shape expected by the KnowVa frontend
 function formatProject(row) {
+    const label = STATUS_TO_STAGE[row.status] || row.status;
     return {
         id: row.project_id,
         leadResearcherId: row.lead_researcher_id,
         leadResearcherName: row.lead_researcher_name || undefined,
+        lead: row.lead_researcher_name || undefined,
+        email: row.lead_email || undefined,
         title: row.title,
         abstract: row.abstract || '',
         keywords: row.keywords || '',
         conceptPaperUrl: row.concept_paper_url || null,
-        status: row.status,
-        stage: STATUS_TO_STAGE[row.status] || row.status,
+        status: label,
+        stage: label,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
         authors: [],
@@ -47,7 +50,8 @@ export async function getProjects(req, res) {
         const { rows } = await query(
             `SELECT rp.project_id, rp.lead_researcher_id, rp.title, rp.abstract,
                     rp.keywords, rp.concept_paper_url, rp.status, rp.created_at, rp.updated_at,
-                    (u.first_name || ' ' || u.last_name) AS lead_researcher_name
+                    (u.first_name || ' ' || u.last_name) AS lead_researcher_name,
+                    u.email AS lead_email
              FROM research_projects rp
              JOIN users u ON u.user_id = rp.lead_researcher_id
              ${isStudent ? 'WHERE rp.lead_researcher_id = $1' : ''}
@@ -84,7 +88,18 @@ export async function getProjects(req, res) {
             }
 
             for (const p of projects) {
-                p.authors = byProject.get(p.id) || [];
+                const list = byProject.get(p.id) || [];
+                if (list.length === 0 && p.email) {
+                    list.push({
+                        id: p.leadResearcherId,
+                        name: p.leadResearcherName || p.email,
+                        email: p.email,
+                        role: 'Lead Author',
+                        type: 'Internal',
+                        linkStatus: 'Linked',
+                    });
+                }
+                p.authors = list;
             }
         }
 
