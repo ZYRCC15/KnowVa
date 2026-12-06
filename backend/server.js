@@ -3,16 +3,34 @@ import helmet from "helmet";
 import morgan from "morgan";
 import cors from "cors";
 import dotenv from "dotenv";
+import cookieParser from 'cookie-parser';
+import { pool } from './db/pool.js';
+import authRoutes from './routes/auth.js';
 
 dotenv.config()
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+app.set('trust proxy', 1)
 app.use(express.json());
 app.use(helmet()); // helmet is a security middleware that helps you protect your app by setting various HTTP headers
-app.use(cors());
 app.use(morgan("dev")); // log the requests
+app.use(cors({ origin: process.env.FRONTEND_URL, credentials: true }));
+app.use(cookieParser());
+
+app.use('/api/auth', authRoutes);
+
+// Health check endpoint (also useful for Render & Admin > Health page)
+app.get('/api/health', async (_req, res) => {
+    try {
+        const result = await pool.query('SELECT current_database() AS db, NOW() AS server_time');
+        res.json({ ok: true, ...result.rows[0] });
+    } catch (err) {
+        console.error('Database health check failed:', err.message);
+        res.status(500).json({ ok: false, error: 'Database connection failed' });
+    }
+});
 
 app.get('/', (req, res) => {
     console.log(res.getHeaders());
