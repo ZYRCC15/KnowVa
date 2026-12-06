@@ -8,6 +8,7 @@ import { pool } from './db/pool.js';
 import authRoutes from './routes/auth.js';
 import usersRouter from './routes/usersRouter.js';
 import notificationsRouter from './routes/notificationsRouter.js';
+import projectsRouter from './routes/projectsRouter.js';
 
 dotenv.config()
 
@@ -24,6 +25,7 @@ app.use(cookieParser());
 app.use('/api/auth', authRoutes);
 app.use('/api/users', usersRouter);
 app.use('/api/notifications', notificationsRouter);
+app.use('/api/projects', projectsRouter);
 
 // Health check endpoint (also useful for Render & Admin > Health page)
 app.get('/api/health', async (_req, res) => {
