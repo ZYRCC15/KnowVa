@@ -1,3 +1,4 @@
+import path from "path";
 import express from "express";
 import helmet from "helmet";
 import morgan from "morgan";
@@ -24,10 +25,12 @@ const PORT = process.env.PORT || 3000;
 
 app.set('trust proxy', 1)
 app.use(express.json());
-app.use(helmet()); // helmet is a security middleware that helps you protect your app by setting various HTTP headers
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } })); // allow cross-origin avatar/file loading
 app.use(morgan("dev")); // log the requests
 app.use(cors({ origin: process.env.FRONTEND_URL, credentials: true }));
 app.use(cookieParser());
+// Serve uploaded files (e.g., user avatars) statically under /uploaded
+app.use('/uploaded', express.static(path.resolve('uploaded')));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', usersRouter);

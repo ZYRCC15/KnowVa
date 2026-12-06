@@ -18,7 +18,7 @@ function formatUser(row) {
         email: row.email,
         role: normalizedRole,
         department: row.department,
-        avatarUrl: null,
+        avatarUrl: row.avatar_url || null,
     };
 }
 
@@ -30,7 +30,7 @@ router.post('/login', async (req, res) => {
         }
 
         const { rows } = await query(
-            `SELECT user_id, first_name, last_name, email, password_hash, role, department
+            `SELECT user_id, first_name, last_name, email, password_hash, role, department, avatar_url
              FROM users
              WHERE lower(email) = lower($1) AND is_active = TRUE`,
             [email.trim()]
@@ -66,7 +66,7 @@ router.get('/me', async (req, res) => {
         }
 
         const { rows } = await query(
-            `SELECT user_id, first_name, last_name, email, role, department
+            `SELECT user_id, first_name, last_name, email, role, department, avatar_url
              FROM users
              WHERE user_id = $1 AND is_active = TRUE`,
             [session.uid]

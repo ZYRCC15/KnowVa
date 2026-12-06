@@ -1,3 +1,5 @@
+import fs from 'fs/promises';
+import path from 'path';
 import bcrypt from 'bcrypt';
 import { query } from '../db/pool.js';
 
@@ -19,7 +21,7 @@ function formatUser(row) {
         email: row.email,
         role: normalizedRole,
         department: row.department,
-        avatarUrl: null,
+        avatarUrl: row.avatar_url || null,
     };
 }
 
@@ -157,5 +159,63 @@ export async function updateUserById(req, res) {
     } catch (err) {
         console.error('Update user error:', err.message);
         res.status(500).json({ message: 'Unable to update user.' });
+    }
+}
+
+// Saves the uploaded avatar image to /uploaded/avatars and returns { avatarUrl }
+export async function uploadMyAvatar(req, res) {
+    try {
+        if (!req.file) {
+            return res.status(400).json({ message: 'Please choose a JPG, PNG, or WebP image.' });
+        }
+
+        const extMap = {
+            'image/jpeg': '.jpg',
+            'image/png': '.png',
+            'image/webp': '.webp',
+        };
+        const ext = extMap[req.file.mimetype] || '.jpg';
+        const avatarsDir = path.resolve('uploaded', 'avatars');
+        await fs.mkdir(avatarsDir, { recursive: true });
+
+        // Remove any previous avatar files for this user
+        const existing = await fs.readdir(avatarsDir);
+        await Promise.all(
+            existing
+                .filter(f => f.startsWith(`user-${req.userId}-`))
+                .map(f => fs.unlink(path.join(avatarsDir, f)).catch(() => {}))
+        );
+
+        const filename = `user-${req.userId}-${Date.now()}${ext}`;
+        await fs.writeFile(path.join(avatarsDir, filename), req.file.buffer);
+
+        const avatarUrl = `${req.protocol}://${req.get('host')}/uploaded/avatars/${filename}`;
+        await query(`UPDATE users SET avatar_url = $1 WHERE user_id = $2`, [avatarUrl, req.userId]);
+        res.json({ avatarUrl });
+    } catch (err) {
+        console.error('Upload avatar error:', err.message);
+        res.status(500).json({ message: 'Unable to upload profile photo.' });
+    }
+}
+
+// Deletes the current user's uploaded avatar files and returns 204
+export async function deleteMyAvatar(req, res) {
+    try {
+        const avatarsDir = path.resolve('uploaded', 'avatars');
+        try {
+            const existing = await fs.readdir(avatarsDir);
+            await Promise.all(
+                existing
+                    .filter(f => f.startsWith(`user-${req.userId}-`))
+                    .map(f => fs.unlink(path.join(avatarsDir, f)).catch(() => {}))
+            );
+        } catch (err) {
+            if (err.code !== 'ENOENT') throw err;
+        }
+        await query(`UPDATE users SET avatar_url = NULL WHERE user_id = $1`, [req.userId]);
+        res.status(204).end();
+    } catch (err) {
+        console.error('Delete avatar error:', err.message);
+        res.status(500).json({ message: 'Unable to remove profile photo.' });
     }
 }
