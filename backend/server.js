@@ -9,6 +9,8 @@ import authRoutes from './routes/auth.js';
 import usersRouter from './routes/usersRouter.js';
 import notificationsRouter from './routes/notificationsRouter.js';
 import projectsRouter from './routes/projectsRouter.js';
+import directoryRouter from './routes/directoryRouter.js';
+import invitationsRouter from './routes/invitationsRouter.js';
 
 dotenv.config()
 
@@ -26,6 +28,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', usersRouter);
 app.use('/api/notifications', notificationsRouter);
 app.use('/api/projects', projectsRouter);
+app.use('/api/directory', directoryRouter);
+app.use('/api/invitations', invitationsRouter);
 
 // Health check endpoint (also useful for Render & Admin > Health page)
 app.get('/api/health', async (_req, res) => {

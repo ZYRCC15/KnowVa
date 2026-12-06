@@ -54,7 +54,39 @@ export async function getProjects(req, res) {
             isStudent ? [req.userId] : []
         );
 
-        res.json({ projects: rows.map(formatProject) });
+        const projects = rows.map(formatProject);
+        if (projects.length > 0) {
+            const projectIds = projects.map(p => p.id);
+            const authorsResult = await query(
+                `SELECT pa.project_id, pa.user_id, pa.author_name, pa.author_order,
+                        pa.is_corresponding, pa.affiliation, u.email
+                 FROM project_authors pa
+                 LEFT JOIN users u ON u.user_id = pa.user_id
+                 WHERE pa.project_id = ANY($1::int[])
+                 ORDER BY pa.author_order ASC`,
+                [projectIds]
+            );
+
+            const byProject = new Map();
+            for (const a of authorsResult.rows) {
+                if (!byProject.has(a.project_id)) byProject.set(a.project_id, []);
+                byProject.get(a.project_id).push({
+                    id: a.user_id,
+                    name: a.author_name,
+                    email: a.email || '',
+                    role: a.is_corresponding ? 'Lead Author' : 'Co-Author',
+                    type: a.user_id ? 'Internal' : 'External',
+                    affiliation: a.affiliation || '',
+                    linkStatus: a.user_id ? 'Linked' : 'External',
+                });
+            }
+
+            for (const p of projects) {
+                p.authors = byProject.get(p.id) || [];
+            }
+        }
+
+        res.json({ projects });
     } catch (err) {
         console.error('Fetch projects error:', err.message);
         res.status(500).json({ message: 'Unable to load research projects.' });

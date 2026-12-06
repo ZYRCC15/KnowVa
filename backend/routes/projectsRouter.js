@@ -5,6 +5,7 @@ import {
     createProject,
     updateProject,
 } from '../controllers/projectsController.js';
+import { createProjectInvitation } from '../controllers/invitationsController.js';
 
 const router = express.Router();
 
@@ -12,5 +13,6 @@ const router = express.Router();
 router.get('/', requireAuth, getProjects);
 router.post('/', requireAuth, createProject);
 router.patch('/:id', requireAuth, updateProject);
+router.post('/:id/invitations', requireAuth, createProjectInvitation);
 
 export default router;
