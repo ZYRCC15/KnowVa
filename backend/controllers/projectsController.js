@@ -1,3 +1,5 @@
+import fs from 'fs/promises';
+import path from 'path';
 import { query } from '../db/pool.js';
 
 // Maps database project_status enum values to human-readable frontend stages
@@ -155,5 +157,62 @@ export async function updateProject(req, res) {
     } catch (err) {
         console.error('Update project error:', err.message);
         res.status(500).json({ message: 'Unable to update research project.' });
+    }
+}
+
+// Lists all uploaded manuscript versions for a given research project
+export async function getProjectManuscripts(req, res) {
+    try {
+        const { rows } = await query(
+            `SELECT manuscript_id AS id, project_id AS "projectId", version_number AS version,
+                    file_url AS "fileUrl", ai_validation_status AS "aiValidationStatus",
+                    similarity_score AS "similarityScore", uploaded_at AS "uploadedAt"
+             FROM manuscripts
+             WHERE project_id = $1
+             ORDER BY version_number DESC`,
+            [req.params.id]
+        );
+
+        res.json({ manuscripts: rows });
+    } catch (err) {
+        console.error('Fetch manuscripts error:', err.message);
+        res.status(500).json({ message: 'Unable to load manuscripts.' });
+    }
+}
+
+// Saves an uploaded PDF/DOC/DOCX manuscript to /uploaded/manuscripts and records a new version in Neon
+export async function uploadManuscript(req, res) {
+    try {
+        if (!req.file) {
+            return res.status(400).json({ message: 'Please attach a PDF, DOC, or DOCX manuscript.' });
+        }
+
+        const projectId = req.params.id;
+        const ext = path.extname(req.file.originalname || '').toLowerCase() || '.pdf';
+        const manuscriptsDir = path.resolve('uploaded', 'manuscripts');
+        await fs.mkdir(manuscriptsDir, { recursive: true });
+
+        const filename = `project-${projectId}-${Date.now()}${ext}`;
+        await fs.writeFile(path.join(manuscriptsDir, filename), req.file.buffer);
+        const fileUrl = `${req.protocol}://${req.get('host')}/uploaded/manuscripts/${filename}`;
+
+        // Increment version_number automatically for each new upload on this project
+        const { rows } = await query(
+            `INSERT INTO manuscripts (project_id, version_number, file_url)
+             VALUES (
+                 $1,
+                 (SELECT COALESCE(MAX(version_number), 0) + 1 FROM manuscripts WHERE project_id = $1),
+                 $2
+             )
+             RETURNING manuscript_id AS id, project_id AS "projectId", version_number AS version,
+                       file_url AS "fileUrl", ai_validation_status AS "aiValidationStatus",
+                       uploaded_at AS "uploadedAt"`,
+            [projectId, fileUrl]
+        );
+
+        res.status(201).json({ manuscript: rows[0] });
+    } catch (err) {
+        console.error('Upload manuscript error:', err.message);
+        res.status(500).json({ message: 'Unable to upload manuscript.' });
     }
 }

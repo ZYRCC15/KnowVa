@@ -1,18 +1,45 @@
 import express from 'express';
+import multer from 'multer';
 import { requireAuth } from '../middleware/auth.js';
 import {
     getProjects,
     createProject,
     updateProject,
+    getProjectManuscripts,
+    uploadManuscript,
 } from '../controllers/projectsController.js';
 import { createProjectInvitation } from '../controllers/invitationsController.js';
 
 const router = express.Router();
 
+// Multer middleware: holds uploaded manuscript in memory, 15 MB limit, PDF/DOC/DOCX only
+const ALLOWED_MIME = [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+];
+const uploadDoc = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 15 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+        if (ALLOWED_MIME.includes(file.mimetype)) {
+            cb(null, true);
+        } else {
+            cb(new Error('Only PDF, DOC, or DOCX files are allowed.'));
+        }
+    },
+});
+
 // Research project routes (all require an authenticated session)
 router.get('/', requireAuth, getProjects);
 router.post('/', requireAuth, createProject);
 router.patch('/:id', requireAuth, updateProject);
+
+// Manuscript upload & version history routes
+router.get('/:id/manuscripts', requireAuth, getProjectManuscripts);
+router.post('/:id/manuscripts', requireAuth, uploadDoc.single('file'), uploadManuscript);
+
+// Co-author invitation route
 router.post('/:id/invitations', requireAuth, createProjectInvitation);
 
 export default router;
