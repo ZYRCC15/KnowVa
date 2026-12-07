@@ -33,7 +33,7 @@ cd KnowVa
    ```powershell
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
-   *(Optional)* For real invitation emails, add `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` to `backend/.env` or `backend/.env.local`. (refer to [backend/server.js](backend/server.js#L48-L62))
+   *(Optional)* For real invitation emails, add `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` to `backend/.env` or `backend/.env.local`. (refer to [.env.example](backend/.env.example))
    ```dotenv
    SMTP_HOST=smtp.gmail.com
    SMTP_PORT=587
