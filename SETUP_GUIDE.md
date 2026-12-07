@@ -64,21 +64,21 @@ cd KnowVa
 > ## Suggested Workflow:
 For the best experience working on the project, it is recommended to open three separate terminal windows and renaming them to `backend`, `frontend`, and `git commands` by right-clicking on them on the taskbar and selecting "Rename". This is to ensure ease of switching between the three directories when running the project. Here's the breakdown:
 
-* 1. Open the terminal and cd to your backend directory. Rename the terminal to `backend` by right-clicking on it on the taskbar and selecting "Rename".
+1. Open the terminal and cd to your backend directory. Rename the terminal to `backend` by right-clicking on it on the taskbar and selecting "Rename".
 
 ```powershell
 cd KnowVa\backend
 ```
 This is where you'll run `node --env-file-if-exists=.env --env-file-if-exists=.env.local server.js` for the backend.
 
-* 2. Open another terminal, then cd to your frontend directory. Rename the terminal to `frontend` by right-clicking on it on the taskbar and selecting "Rename".
+2. Open another terminal, then cd to your frontend directory. Rename the terminal to `frontend` by right-clicking on it on the taskbar and selecting "Rename".
 
 ```powershell
 cd KnowVa\frontend\KnowVa_v1.3
 ```
 This is where you'll run `npm run dev` for the frontend.
 
-* 3. Open another terminal by clicking on the plus sign on the terminal window and cd to your knowva root directory. Rename the terminal to `git commands` by right-clicking on it on the taskbar and selecting "Rename".
+3. Open another terminal by clicking on the plus sign on the terminal window and cd to your knowva root directory. Rename the terminal to `git commands` by right-clicking on it on the taskbar and selecting "Rename".
 
 ```powershell
 cd KnowVa
