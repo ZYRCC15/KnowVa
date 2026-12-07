@@ -83,7 +83,7 @@ This is where you'll run `node --env-file-if-exists=.env --env-file-if-exists=.e
 
 ```powershell
 cd KnowVa\frontend\KnowVa_v1.3
-```
+C
 This is where you'll run `npm run dev` for the frontend.
 
 3. Open another terminal by clicking on the plus sign on the terminal window and cd to your knowva root directory. Rename the terminal to `git commands` by right-clicking on it on the taskbar and selecting "Rename".
@@ -93,6 +93,15 @@ cd KnowVa
 ```
 This is where you'll run `git commands`.
 
+
+# IMPORTANT:
+Do **NOT** run any commands that does any kind of modifications to the database, **IT WILL DIRECTLY AFFECT THE PROJECT'S DEPLOYED DATABASE**. For example, running the following command: 
+
+```powershell
+node --env-file-if-exists=.env --env-file-if-exists=.env.local -e "import('./db/index.js').then(async ({pindex}) => { const fs = await import('fs'); await pindex.query(fs.readFileSync('Database/juan_seed.sql', 'utf8')); console.log('Juan demo data seeded!'); process.exit(0); })"
+```
+
+will **reset** the database to its initial state, deleting all existing data. Only run this command if you are explicitly asked to do so by the project owner.
 
 
 Proceed with the [GIT_WORKFLOW.md](GIT_WORKFLOW.md) after understanding the setup guide to learn the best practices of Git and how to create pull requests.
