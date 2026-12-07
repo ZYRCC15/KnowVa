@@ -69,3 +69,16 @@ All 6 core modules are integrated with Express, PostgreSQL (Neon), and cookie-ba
   * `PATCH /api/users/:id` — Admin-only; updates `role`, `department`, or `is_active`.
   * `GET /api/settings` — returns system settings (falls back to defaults if `system_settings` table is not yet created).
   * `PATCH /api/settings` — Admin-only; upserts settings into `system_settings`.
+
+---
+
+## Additional Completed Feature Integrations
+
+1. **Profile Avatar Upload & Delete (`PUT /api/users/me/avatar`, `DELETE /api/users/me/avatar`)** — `multer` image upload (JPG/PNG/WebP ≤ 2 MB) stored in `backend/uploaded/avatars/`, served statically under `/uploaded`, and persisted in `users.avatar_url`.
+2. **Manuscript & Supporting File Storage (`GET/POST /api/projects/:id/manuscripts`)** — `multer` PDF/DOC/DOCX upload (≤ 15 MB) stored in `backend/uploaded/manuscripts/` with automatic `version_number` tracking in `manuscripts`.
+3. **Transactional Email for Invitations (`POST /api/projects/:id/invitations`, `POST /api/invitations/:id/resend`, `DELETE /api/invitations/:id`)** — `nodemailer` SMTP integration (`backend/utils/mailer.js`) with console fallback when SMTP is not configured.
+4. **Admin Audit Logs (`GET /api/audit`)** — Admin-only endpoint querying `workflow_history` joined with `users` and `research_projects`, wired to `admin/Audit.jsx` with severity filtering (`CRITICAL`, `WARNING`, `INFO`) and CSV/JSON export.
+5. **System Health Monitoring (`GET /api/health`)** — Returns live NeonDB query latency (`latencyMs`), API uptime (`uptimeSeconds`), storage status, and server time, wired to `admin/Health.jsx`.
+6. **Mentorship Meetings CRUD (`GET/POST/PATCH/DELETE /api/mentorship/meetings`)** — Persists scheduled faculty mentorship meetings in `mentorship_meetings`, wired to `faculty/Mentorship.jsx`.
+7. **AI & Similarity Readiness Checks (`POST /api/projects/:id/validate`)** — Server-side Jaccard word-overlap similarity check against `research_projects`, updating `manuscripts.ai_validation_status` and `similarity_score`, wired to `faculty/Validation.jsx`.
+
