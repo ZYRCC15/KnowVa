@@ -25,6 +25,7 @@ function formatProject(row) {
         email: row.lead_email || undefined,
         department: row.department || '',
         reviewerEmail: row.reviewer_email || undefined,
+        advisorEmail: row.reviewer_email || undefined,
         title: row.title,
         abstract: row.abstract || '',
         keywords: row.keywords || '',
