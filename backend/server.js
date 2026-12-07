@@ -45,11 +45,18 @@ app.use('/api/settings', settingsRouter);
 app.use('/api/audit', auditRouter);
 app.get('/api/reviewers', requireAuth, getReviewers);
 
-// Health check endpoint (also useful for Render & Admin > Health page)
+// Health check endpoint (returns NeonDB latency, API uptime, and server time)
 app.get('/api/health', async (_req, res) => {
+    const start = Date.now();
     try {
         const result = await pool.query('SELECT current_database() AS db, NOW() AS server_time');
-        res.json({ ok: true, ...result.rows[0] });
+        res.json({
+            ok: true,
+            ...result.rows[0],
+            latencyMs: Date.now() - start,
+            uptimeSeconds: Math.floor(process.uptime()),
+            storage: 'Local (/uploaded)',
+        });
     } catch (err) {
         console.error('Database health check failed:', err.message);
         res.status(500).json({ ok: false, error: 'Database connection failed' });
