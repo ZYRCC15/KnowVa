@@ -14,7 +14,9 @@ const STATUS_TO_STAGE = {
 
 // Formats a database research_projects row into the shape expected by the KnowVa frontend
 function formatProject(row) {
-    const label = STATUS_TO_STAGE[row.status] || row.status;
+    const label = row.is_published
+        ? 'Published'
+        : (STATUS_TO_STAGE[row.status] || row.status);
     return {
         id: row.project_id,
         leadResearcherId: row.lead_researcher_id,
@@ -51,10 +53,17 @@ export async function getProjects(req, res) {
             `SELECT rp.project_id, rp.lead_researcher_id, rp.title, rp.abstract,
                     rp.keywords, rp.concept_paper_url, rp.status, rp.created_at, rp.updated_at,
                     (u.first_name || ' ' || u.last_name) AS lead_researcher_name,
-                    u.email AS lead_email
+                    u.email AS lead_email,
+                    EXISTS (
+                        SELECT 1 FROM publication_records pub
+                        WHERE pub.project_id = rp.project_id AND pub.publication_status = 'PUBLISHED'
+                    ) AS is_published
              FROM research_projects rp
              JOIN users u ON u.user_id = rp.lead_researcher_id
-             ${isStudent ? 'WHERE rp.lead_researcher_id = $1' : ''}
+             ${isStudent ? `WHERE rp.lead_researcher_id = $1 OR rp.status = 'APPROVED' OR EXISTS (
+                 SELECT 1 FROM publication_records pub
+                 WHERE pub.project_id = rp.project_id AND pub.publication_status = 'PUBLISHED'
+             )` : ''}
              ORDER BY rp.updated_at DESC
              LIMIT 100`,
             isStudent ? [req.userId] : []
