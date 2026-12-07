@@ -32,7 +32,7 @@ export default function Publications({ ctx }) {
           onChange={e => setStatus(e.target.value)}
         >
           {
-            ['All', 'Published', 'Approved'].map(x => <option>{x}</option>)
+            ['All', 'Published', 'Approved'].map(x => <option key={x} value={x}>{x}</option>)
           }
 
         </select>
