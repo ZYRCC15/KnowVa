@@ -1,5 +1,5 @@
 // Faculty mentorship & consultation scheduling (/app/mentorship)
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calendar, CheckCircle, ChevronRight, Edit3, GraduationCap, MessageSquare, Search } from 'lucide-react';
 import { apiRequest } from '../../api/client.js';
@@ -13,6 +13,13 @@ import { isFinalRecord, isStudentResearchForFaculty } from '../../utils/research
 // Faculty mentorship hub (/app/mentorship) tracking supervised student advisees, revision statuses, activity logs, and consultation meetings.
 export default function Mentorship({ ctx }) {
   const nav = useNavigate(), [search, setSearch] = useState(''), [meeting, setMeeting] = useState(false), [title, setTitle] = useState(''), [scheduledAt, setScheduledAt] = useState(''), [events, setEvents] = useState([]);
+
+  useEffect(() => {
+    if (ctx.isDemo) return;
+    apiRequest('/mentorship/meetings')
+      .then(data => setEvents(data.meetings || []))
+      .catch(() => {});
+  }, [ctx.isDemo]);
   const supervised = ctx.projects.filter(p => isStudentResearchForFaculty(p, ctx.session));
   const students = supervised.filter(p => [p.lead, p.title, p.id].join(' ').toLowerCase().includes(search.toLowerCase()));
   const revision = supervised.filter(p => p.status === 'Revision Required');
