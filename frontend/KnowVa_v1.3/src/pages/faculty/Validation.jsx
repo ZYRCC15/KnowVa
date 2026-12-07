@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, CheckCircle, ShieldCheck } from 'lucide-react';
+import { apiRequest } from '../../api/client.js';
 import ValidationReadiness from '../../components/research/ValidationReadiness.jsx';
 import { badge } from '../../components/ui/BadgesAndMetrics.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -14,9 +15,24 @@ export default function Validation({ ctx }) {
   const loc = useLocation();
   const idFromQuery = new URLSearchParams(loc.search).get('project');
   const [project, setProject] = useState(idFromQuery || ctx.projects[0]?.id || ''), [preflight, setPreflight] = useState({});
+  const [scanResult, setScanResult] = useState({}), [scanning, setScanning] = useState(false);
+
+  async function runSimilarityCheck() {
+    if (ctx.isDemo) return ctx.setToast('Similarity check requires a connected backend.');
+    setScanning(true);
+    try {
+      const res = await apiRequest('/projects/' + encodeURIComponent(p.id) + '/validate', { method: 'POST' });
+      setScanResult(v => ({ ...v, [p.id]: res.validation }));
+      ctx.setToast(`Similarity check complete: ${res.validation.similarityScore}% (${res.validation.status})`);
+    } catch (e) {
+      ctx.setToast('Similarity check failed: ' + e.message);
+    } finally {
+      setScanning(false);
+    }
+  }
 
   useEffect(() => { if (idFromQuery) setProject(idFromQuery) }, [idFromQuery]);
-  const p = ctx.projects.find(x => x.id === project) || ctx.projects[0];
+  const p = ctx.projects.find(x => String(x.id) === String(project)) || ctx.projects[0];
   if (!p) return <div className="empty-state">No manuscripts are available yet.</div>;
   const r = getReadiness(p);
 
@@ -65,9 +81,33 @@ export default function Validation({ ctx }) {
         </Panel>
 
         <Panel title="Similarity Checking">
-          <div className="score-ring blue-ring"><b>—</b> <span>SIMILARITY SCORE</span></div>
-          <p className="center muted">No source database comparison performed.</p>
-          <div className="validation-bottom">STATUS: SERVICE NOT CONNECTED</div>
+          <div
+            style={{
+              width: 170,
+              height: 170,
+              borderRadius: '50%',
+              margin: '14px auto 20px',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: `radial-gradient(closest-side, #fff 89%, transparent 90% 100%), conic-gradient(#2745b7 ${scanResult[p.id]?.similarityScore ?? 0}%, #ecf1f4 0)`,
+            }}
+          >
+            <b style={{ fontSize: 35 }}>{scanResult[p.id] ? `${scanResult[p.id].similarityScore}%` : '—'}</b>
+            <span style={{ color: '#9eabbb', fontSize: 9 }}>{scanResult[p.id] ? 'SIMILARITY SCORE' : 'SIMILARITY SCORE'}</span>
+          </div>
+          <p className="center muted">
+            {scanResult[p.id]
+              ? `Compared against KnowVa repository (${new Date(scanResult[p.id].checkedAt).toLocaleTimeString('en-PH')}).`
+              : 'Compare title, abstract, and keywords against KnowVa projects.'}
+          </p>
+          <div className="validation-bottom" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <span>STATUS: {scanResult[p.id] ? scanResult[p.id].status : 'READY'}</span>
+            <Button size="sm" onClick={runSimilarityCheck} disabled={scanning}>
+              {scanning ? 'Scanning...' : 'Run Check'}
+            </Button>
+          </div>
         </Panel>
       </div>
 
