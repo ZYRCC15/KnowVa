@@ -18,7 +18,7 @@ export const pool = new Pool({
     ssl: isLocal ? false : { rejectUnauthorized: false },
     max: 10,
     idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 10000,
+    connectionTimeoutMillis: 30000,
 });
 
 // Helper for running standard parameterized queries safely
