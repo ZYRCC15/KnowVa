@@ -49,7 +49,7 @@ git checkout -b feat/similarity-check
 ```
 3. Stage and commit your changes:
 ```powershell
-git status # this make sure you're in the right branch
+git status # to double-check whether you're in the right branch before commiting.
 git add .
 git commit -m "feat: add similarity check endpoint"
 ```
