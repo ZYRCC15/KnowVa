@@ -15,7 +15,7 @@ export default function Analytics({ ctx }) {
   let p = ctx.projects;
   let data = ['CompEng', 'IT', 'ElecEng', 'Health Sci', 'Soc Sci', 'Nat Sci'].map((n, i) => ({
     name: n,
-    total: p.filter(x => i === 0 ? x.department.includes('Computer') : i === 1 ? x.department.includes('Information') : i === 2 ? x.department.includes('Electrical') : false).length
+    total: p.filter(x => i === 0 ? (x.department || '').includes('Computer') : i === 1 ? (x.department || '').includes('Information') : i === 2 ? (x.department || '').includes('Electrical') : false).length
   }));
 
   return (
