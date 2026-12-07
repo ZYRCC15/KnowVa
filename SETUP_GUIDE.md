@@ -33,7 +33,15 @@ cd KnowVa
    ```powershell
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
-   *(Optional)* For real invitation emails, add `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` to `backend/.env` or `backend/.env.local`.
+   *(Optional)* For real invitation emails, add `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` to `backend/.env` or `backend/.env.local`. (refer to [backend/server.js](backend/server.js#L48-L62))
+   ```dotenv
+   SMTP_HOST=smtp.gmail.com
+   SMTP_PORT=587
+   SMTP_USER=[EMAIL_ADDRESS]
+   SMTP_PASS=create-one-at-https://myaccount.google.com/apppasswords
+   SMTP_FROM="KnowVa <[EMAIL_ADDRESS]>"
+   ```
+
 3. Start the backend server:
    ```powershell
    node --env-file-if-exists=.env --env-file-if-exists=.env.local server.js
@@ -87,4 +95,4 @@ This is where you'll run `git commands`.
 
 
 
-Proceed with the `GIT_WORKFLOW.md` after understanding the setup guide to learn the best practices of Git and how to create pull requests.
+Proceed with the [GIT_WORKFLOW.md](GIT_WORKFLOW.md) after understanding the setup guide to learn the best practices of Git and how to create pull requests.
