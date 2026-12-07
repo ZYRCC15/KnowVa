@@ -8,6 +8,8 @@ or
 
 `cd <directory-name>` (ex. `cd backend` or `cd frontend`) to go down a directory (from `KnowVa/` to `backend/` or `frontend/`).
 
+---
+
 ## 1. Create a Feature Branch
 Never commit directly to `staging`. Pull the latest `staging` first, then branch off:
 ```powershell
@@ -35,6 +37,8 @@ Examples:
 git push -u origin feat/your-feature-name  # uploads your branch to GitHub so you can open a PR (Pull Request)
 ```
 Then go to GitHub, click **Compare & pull request**, summarize what you changed and how you tested it, and request a review before merging into `main`.
+
+---
 
 ## Sample Git PR Workflow:
 
