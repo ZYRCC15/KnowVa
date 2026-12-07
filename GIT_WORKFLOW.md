@@ -51,15 +51,17 @@ git pull origin staging
 ```powershell
 git checkout -b feat/similarity-check
 ```
-3. Stage and commit your changes:
+3. Make your changes
+
+4. Once done, stage and commit your changes:
 ```powershell
 git status # to double-check whether you're in the right branch before commiting.
 git add .
 git commit -m "feat: add similarity check endpoint"
 ```
-4. Push your branch to GitHub:
+5. Push your branch to GitHub:
 ```powershell
 git push -u origin feat/similarity-check
 ```
-5. Go to GitHub and open a pull request.
+6. Go to GitHub and open a pull request.
 
