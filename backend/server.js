@@ -15,6 +15,7 @@ import invitationsRouter from './routes/invitationsRouter.js';
 import reviewsRouter from './routes/reviewsRouter.js';
 import mentorshipRouter from './routes/mentorshipRouter.js';
 import settingsRouter from './routes/settingsRouter.js';
+import auditRouter from './routes/auditRouter.js';
 import { requireAuth } from './middleware/auth.js';
 import { getReviewers } from './controllers/reviewsController.js';
 
@@ -41,6 +42,7 @@ app.use('/api/invitations', invitationsRouter);
 app.use('/api/reviews', reviewsRouter);
 app.use('/api/mentorship', mentorshipRouter);
 app.use('/api/settings', settingsRouter);
+app.use('/api/audit', auditRouter);
 app.get('/api/reviewers', requireAuth, getReviewers);
 
 // Health check endpoint (also useful for Render & Admin > Health page)
