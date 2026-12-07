@@ -24,6 +24,7 @@ function formatProject(row) {
         lead: row.lead_researcher_name || undefined,
         email: row.lead_email || undefined,
         department: row.department || '',
+        reviewerEmail: row.reviewer_email || undefined,
         title: row.title,
         abstract: row.abstract || '',
         keywords: row.keywords || '',
@@ -59,7 +60,16 @@ export async function getProjects(req, res) {
                     EXISTS (
                         SELECT 1 FROM publication_records pub
                         WHERE pub.project_id = rp.project_id AND pub.publication_status = 'PUBLISHED'
-                    ) AS is_published
+                    ) AS is_published,
+                    (
+                        SELECT u_rev.email
+                        FROM manuscripts m_rev
+                        JOIN peer_reviews pr_rev ON pr_rev.manuscript_id = m_rev.manuscript_id
+                        JOIN users u_rev ON u_rev.user_id = pr_rev.reviewer_id
+                        WHERE m_rev.project_id = rp.project_id
+                        ORDER BY pr_rev.review_id DESC
+                        LIMIT 1
+                    ) AS reviewer_email
              FROM research_projects rp
              JOIN users u ON u.user_id = rp.lead_researcher_id
              ${isStudent ? `WHERE rp.lead_researcher_id = $1 OR rp.status = 'APPROVED' OR EXISTS (
@@ -240,5 +250,70 @@ export async function uploadManuscript(req, res) {
     } catch (err) {
         console.error('Upload manuscript error:', err.message);
         res.status(500).json({ message: 'Unable to upload manuscript.' });
+    }
+}
+
+// Runs a server-side text similarity check against existing projects and stores the result in manuscripts
+export async function validateProjectReadiness(req, res) {
+    try {
+        const projectId = Number(req.params.id);
+        const targetResult = await query(
+            `SELECT project_id, title, abstract, keywords FROM research_projects WHERE project_id = $1`,
+            [projectId]
+        );
+        const target = targetResult.rows[0];
+        if (!target) {
+            return res.status(404).json({ message: 'Research project not found.' });
+        }
+
+        // Tokenize target text and compute max Jaccard word-overlap against other projects
+        const tokenize = (text) => new Set(
+            String(text || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length > 3)
+        );
+        const targetWords = tokenize(`${target.title} ${target.abstract} ${target.keywords}`);
+
+        const others = await query(
+            `SELECT title, abstract, keywords FROM research_projects WHERE project_id != $1 LIMIT 100`,
+            [projectId]
+        );
+
+        let maxScore = 0;
+        for (const other of others.rows) {
+            const otherWords = tokenize(`${other.title} ${other.abstract} ${other.keywords}`);
+            if (targetWords.size === 0 || otherWords.size === 0) continue;
+            let intersection = 0;
+            for (const w of targetWords) {
+                if (otherWords.has(w)) intersection++;
+            }
+            const union = targetWords.size + otherWords.size - intersection;
+            const score = union > 0 ? (intersection / union) * 100 : 0;
+            if (score > maxScore) maxScore = score;
+        }
+
+        const similarityScore = Number(maxScore.toFixed(2));
+        const aiStatus = similarityScore >= 25 ? 'FLAGGED_FOR_REVISION' : 'PASSED';
+
+        // Update the latest manuscript record for this project if one exists
+        await query(
+            `UPDATE manuscripts
+             SET ai_validation_status = $1::ai_validation_status,
+                 similarity_score     = $2
+             WHERE manuscript_id = (
+                 SELECT manuscript_id FROM manuscripts WHERE project_id = $3 ORDER BY version_number DESC LIMIT 1
+             )`,
+            [aiStatus, similarityScore, projectId]
+        );
+
+        res.json({
+            validation: {
+                projectId,
+                status: aiStatus,
+                similarityScore,
+                checkedAt: new Date().toISOString(),
+            },
+        });
+    } catch (err) {
+        console.error('Validate readiness error:', err.message);
+        res.status(500).json({ message: 'Unable to run similarity validation.' });
     }
 }

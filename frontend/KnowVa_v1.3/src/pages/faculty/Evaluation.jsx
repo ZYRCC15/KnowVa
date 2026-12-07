@@ -9,13 +9,22 @@ import { assignedReviewsFor, isFinalRecord } from '../../utils/research.js';
 
 // Split-pane peer review workspace (/app/evaluation/:id) displaying manuscript sections alongside a 5-criterion scoring rubric, recommendation selector, and feedback forms.
 export default function Evaluation({ ctx }) {
-  const nav = useNavigate(), id = useLocation().pathname.split('/').pop(), p = ctx.projects.find(x => x.id === id) || {
+  const nav = useNavigate(), id = useLocation().pathname.split('/').pop(), p = ctx.projects.find(x => String(x.id) === String(id)) || {
     id, title: 'Unavailable manuscript', sections: {}
   };
 
-  const [recommendation, setRecommendation] = useState('Major Revision'), [scores, setScores] = useState({ Quality: 4, Originality: 5, Methodology: 3, Relevance: 5, Organization: 4 }), [comments, setComments] = useState(''), [revisions, setRevisions] = useState('');
+  const currentReview = assignedReviewsFor(ctx.reviews, ctx.session).find(r => String(r.id) === String(id));
+  const initialRec = currentReview?.recommendation || (
+    currentReview?.status === 'APPROVED'
+      ? 'Accept'
+      : currentReview?.status === 'REJECTED'
+        ? 'Reject'
+        : 'Major Revision'
+  );
 
-  const assigned = assignedReviewsFor(ctx.reviews, ctx.session).some(r => r.id === id);
+  const [recommendation, setRecommendation] = useState(initialRec), [scores, setScores] = useState(currentReview?.scores || { Quality: 4, Originality: 5, Methodology: 3, Relevance: 5, Organization: 4 }), [comments, setComments] = useState(currentReview?.comments || ''), [revisions, setRevisions] = useState(currentReview?.revisions || '');
+
+  const assigned = Boolean(currentReview);
 
   // Saves a review draft or submits a final peer-review decision (Accept, Minor/Major Revision, Reject) that advances or returns the project workflow.
   async function submit(final) {
@@ -35,8 +44,8 @@ export default function Evaluation({ ctx }) {
           method: 'POST',
           body: { recommendation, scores, comments, revisions, final }
         });
-        ctx.setReviews(v => v.map(r => r.id === id ? (result.review || result) : r));
-        if (result.project) ctx.setProjects(v => v.map(pr => pr.id === id ? result.project : pr));
+        ctx.setReviews(v => v.map(r => String(r.id) === String(id) ? { ...r, ...(result.review || result), recommendation, id: r.id } : r));
+        if (result.project) ctx.setProjects(v => v.map(pr => String(pr.id) === String(id) ? result.project : pr));
         ctx.setToast(final ? 'Review submitted to server' : 'Review draft saved to server');
         if (final) nav('/app/assigned')
       } catch (e) {

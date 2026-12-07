@@ -16,7 +16,8 @@ export async function getReviews(req, res) {
         const isReviewer = role === 'FACULTY' || role === 'REVIEWER';
 
         const { rows } = await query(
-            `SELECT pr.review_id AS id,
+            `SELECT rp.project_id AS id,
+                    pr.review_id AS "reviewId",
                     rp.project_id AS "projectId",
                     rp.title AS "projectTitle",
                     pr.manuscript_id AS "manuscriptId",
@@ -25,11 +26,16 @@ export async function getReviews(req, res) {
                     (u.first_name || ' ' || u.last_name) AS "reviewerName",
                     pr.review_status AS status,
                     pr.comments,
-                    pr.reviewed_at AS "reviewedAt"
+                    pr.scores,
+                    pr.revisions,
+                    pr.reviewed_at AS "reviewedAt",
+                    (lead_u.first_name || ' ' || lead_u.last_name) AS lead,
+                    to_char(m.uploaded_at, 'YYYY-MM-DD') AS assigned
              FROM peer_reviews pr
              JOIN manuscripts m ON m.manuscript_id = pr.manuscript_id
              JOIN research_projects rp ON rp.project_id = m.project_id
              JOIN users u ON u.user_id = pr.reviewer_id
+             JOIN users lead_u ON lead_u.user_id = rp.lead_researcher_id
              ${isStudent ? 'WHERE rp.lead_researcher_id = $1' : isReviewer ? 'WHERE pr.reviewer_id = $1' : ''}
              ORDER BY pr.review_id DESC
              LIMIT 100`,
@@ -46,29 +52,35 @@ export async function getReviews(req, res) {
 // Submits a faculty/reviewer evaluation for a project's latest manuscript
 export async function submitEvaluation(req, res) {
     try {
-        const { recommendation, comments, final } = req.body || {};
+        const { recommendation, scores, revisions, comments, final } = req.body || {};
         const projectId = req.params.projectId;
 
-        // Map recommendation to peer_reviews.review_status enum
+        // Map frontend recommendation labels ('Accept', 'Minor Revision', 'Major Revision', 'Reject') to review_status enum
         const statusMap = {
+            ACCEPT: 'APPROVED',
             APPROVED: 'APPROVED',
+            REJECT: 'REJECTED',
             REJECTED: 'REJECTED',
+            'MINOR REVISION': 'REVISION_REQUIRED',
+            'MAJOR REVISION': 'REVISION_REQUIRED',
             REVISION_REQUIRED: 'REVISION_REQUIRED',
             IN_PROGRESS: 'IN_PROGRESS',
         };
-        const reviewStatus = statusMap[String(recommendation || '').toUpperCase()] || 'IN_PROGRESS';
+        const reviewStatus = statusMap[String(recommendation || '').trim().toUpperCase()] || 'IN_PROGRESS';
 
         const { rows } = await query(
             `UPDATE peer_reviews pr
              SET review_status = $1::review_status,
                  comments      = COALESCE($2, pr.comments),
+                 scores        = COALESCE($6::jsonb, pr.scores),
+                 revisions     = COALESCE($7, pr.revisions),
                  reviewed_at   = CASE WHEN $3 THEN CURRENT_TIMESTAMP ELSE pr.reviewed_at END
              FROM manuscripts m
              WHERE pr.manuscript_id = m.manuscript_id
                AND m.project_id = $4
                AND pr.reviewer_id = $5
-             RETURNING pr.review_id AS id, pr.review_status AS status, pr.comments, pr.reviewed_at AS "reviewedAt"`,
-            [reviewStatus, comments ?? null, Boolean(final), projectId, req.userId]
+             RETURNING pr.review_id AS id, pr.review_status AS status, pr.comments, pr.scores, pr.revisions, pr.reviewed_at AS "reviewedAt"`,
+            [reviewStatus, comments ?? null, Boolean(final), projectId, req.userId, scores ? JSON.stringify(scores) : null, revisions ?? null]
         );
 
         if (!rows[0]) {

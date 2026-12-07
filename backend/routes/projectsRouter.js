@@ -7,6 +7,7 @@ import {
     updateProject,
     getProjectManuscripts,
     uploadManuscript,
+    validateProjectReadiness,
 } from '../controllers/projectsController.js';
 import { createProjectInvitation } from '../controllers/invitationsController.js';
 
@@ -38,6 +39,7 @@ router.patch('/:id', requireAuth, updateProject);
 // Manuscript upload & version history routes
 router.get('/:id/manuscripts', requireAuth, getProjectManuscripts);
 router.post('/:id/manuscripts', requireAuth, uploadDoc.single('file'), uploadManuscript);
+router.post('/:id/validate', requireAuth, validateProjectReadiness);
 
 // Co-author invitation route
 router.post('/:id/invitations', requireAuth, createProjectInvitation);
