@@ -105,7 +105,7 @@ console.log('Juan demo data seeded!'); process.exit(0); })"
 
 ```
 
-> will **reset** the database to its initial state, deleting all existing data. Only run this command if you are explicitly asked to do so by the project owner.
+> will **reset** the database to its initial state, deleting all existing data. Only run this command if you are explicitly asked to do so by the database owner.
 
 
 Proceed with the [GIT_WORKFLOW.md](GIT_WORKFLOW.md) after understanding the setup guide to learn the best practices of Git and how to create pull requests.
