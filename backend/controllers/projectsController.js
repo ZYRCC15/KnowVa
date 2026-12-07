@@ -23,6 +23,7 @@ function formatProject(row) {
         leadResearcherName: row.lead_researcher_name || undefined,
         lead: row.lead_researcher_name || undefined,
         email: row.lead_email || undefined,
+        department: row.department || '',
         title: row.title,
         abstract: row.abstract || '',
         keywords: row.keywords || '',
@@ -54,6 +55,7 @@ export async function getProjects(req, res) {
                     rp.keywords, rp.concept_paper_url, rp.status, rp.created_at, rp.updated_at,
                     (u.first_name || ' ' || u.last_name) AS lead_researcher_name,
                     u.email AS lead_email,
+                    u.department,
                     EXISTS (
                         SELECT 1 FROM publication_records pub
                         WHERE pub.project_id = rp.project_id AND pub.publication_status = 'PUBLISHED'
