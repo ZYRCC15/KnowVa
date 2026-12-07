@@ -61,7 +61,7 @@ cd KnowVa
 
 --- 
 
-> **Suggested Workflow:**
+> ## Suggested Workflow:
 For the best experience working on the project, it is recommended to open three separate terminal windows and renaming them to `backend`, `frontend`, and `git commands` by right-clicking on them on the taskbar and selecting "Rename". This is to ensure ease of switching between the three directories when running the project. Here's the breakdown:
 
 *1. Open another terminal by clicking on the plus sign on the terminal window and cd to your backend directory. Rename the terminal to `backend` by right-clicking on it on the taskbar and selecting "Rename".
