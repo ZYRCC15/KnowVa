@@ -27,13 +27,13 @@ cd KnowVa
    NODE_ENV=development
    FRONTEND_URL=http://localhost:5173
    SESSION_SECRET=<generate-with-crypto-command-below>
-   DATABASE_URL=<your-neon-postgresql-connection-string>
+   DATABASE_URL=<ask-the-neon-database-owner>
    ```
    Generate a `SESSION_SECRET`:
    ```powershell
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
-   *(Optional)* For real invitation emails, add `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` to `backend/.env.local`.
+   *(Optional)* For real invitation emails, add `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` to `backend/.env` or `backend/.env.local`.
 3. Start the backend server:
    ```powershell
    node --env-file-if-exists=.env --env-file-if-exists=.env.local server.js
@@ -58,3 +58,33 @@ cd KnowVa
    npm run dev
    ```
    Open `http://localhost:5173` in your browser.
+
+--- 
+
+> **Suggested Workflow:**
+For the best experience working on the project, it is recommended to open three separate terminal windows and renaming them to `backend`, `frontend`, and `git commands` by right-clicking on them on the taskbar and selecting "Rename". This is to ensure ease of switching between the three directories when running the project. Here's the breakdown:
+
+*1. Open another terminal by clicking on the plus sign on the terminal window and cd to your backend directory. Rename the terminal to `backend` by right-clicking on it on the taskbar and selecting "Rename".
+
+```powershell
+cd KnowVa\backend
+```
+This is where you'll run `node --env-file-if-exists=.env --env-file-if-exists=.env.local server.js` for the backend.
+
+*2. Open another terminal, then cd to your frontend directory. Rename the terminal to `frontend` by right-clicking on it on the taskbar and selecting "Rename".
+
+```powershell
+cd KnowVa\frontend\KnowVa_v1.3
+```
+This is where you'll run `npm run dev` for the frontend.
+
+*3. Open another terminal by clicking on the plus sign on the terminal window and cd to your knowva root directory. Rename the terminal to `git commands` by right-clicking on it on the taskbar and selecting "Rename".
+
+```powershell
+cd KnowVa
+```
+This is where you'll run `git commands`.
+
+
+
+Proceed with the `GIT_WORKFLOW.md` after understanding the setup guide to learn the best practices of Git and how to create pull requests.
