@@ -16,7 +16,7 @@ export default function Signup({ setSession, users, setUsers }) {
   async function submit(e) {
     e.preventDefault();
     if (role === 'student' && !/^\d{4}-\d{5}-[A-Z]{2}-\d$/i.test(id.trim())) return setErr('Use the complete PUP student number, e.g. 2025-01673-MN-0.');
-    if (!/^[^\s@]+@iskolarngbayan\.pup\.edu\.ph$/i.test(email)) return setErr('Only @iskolarngbayan.pup.edu.ph email addresses are accepted.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(email.trim())) return setErr('Please enter a valid email address.');
     if (password.length < 8) return setErr('Password must contain at least 8 characters.');
     if (password !== confirm) return setErr('Passwords do not match.');
     if (users.some(u => u.email.toLowerCase() === email.toLowerCase())) return setErr('This email is already registered in the demo.');
@@ -82,7 +82,7 @@ export default function Signup({ setSession, users, setUsers }) {
           type="email"
           value={email}
           onChange={e => setEmail(e.target.value)}
-          placeholder="name@iskolarngbayan.pup.edu.ph"
+          placeholder="name@example.com"
         />
         <label>Password *</label>
         <input
