@@ -15,7 +15,69 @@ cd KnowVa
 
 ---
 
-## 3. Backend Setup (`backend/`)
+## 3. Repository Structure / Architecture
+```text
+KnowVa/
+├── SETUP_GUIDE.md                  # Local setup guide (this file)
+├── GIT_WORKFLOW.md                 # Git branching, commits & PR guide
+├── backend/                        # Node.js + Express API (deployed on Render)
+│   ├── server.js                   # Entry point, middleware, CORS & route mounting
+│   ├── db/
+│   │   └── pool.js                 # PostgreSQL (Neon) connection pool
+│   ├── middleware/
+│   │   └── auth.js                 # Session token signing & requireAuth guard
+│   ├── routes/                     # Express routers (/api/*)
+│   │   ├── auth.js
+│   │   ├── usersRouter.js
+│   │   ├── notificationsRouter.js
+│   │   ├── projectsRouter.js
+│   │   ├── directoryRouter.js
+│   │   ├── invitationsRouter.js
+│   │   ├── reviewsRouter.js
+│   │   ├── mentorshipRouter.js
+│   │   ├── settingsRouter.js
+│   │   └── auditRouter.js
+│   ├── controllers/                # Route handlers & SQL queries
+│   │   ├── usersController.js
+│   │   ├── notificationsController.js
+│   │   ├── projectsController.js
+│   │   ├── directoryController.js
+│   │   ├── invitationsController.js
+│   │   ├── reviewsController.js
+│   │   ├── mentorshipController.js
+│   │   ├── settingsController.js
+│   │   └── auditController.js
+│   ├── utils/
+│   │   └── mailer.js               # Nodemailer SMTP helper (invitation emails)
+│   ├── Database/                   # SQL schema & seed scripts (reference only)
+│   ├── uploaded/                   # Local avatar & manuscript uploads (gitignored)
+│   ├── MODULE_INTEGRATION.md       # Summary of integrated modules & endpoints
+│   ├── .env.example                # Backend env variable template
+│   └── package.json
+└── frontend/
+    └── KnowVa_v1.3/                # React + Vite app (deployed on Vercel)
+        ├── vercel.json             # SPA routing rewrite config
+        ├── .env.example            # Frontend env variable template
+        ├── package.json
+        └── src/
+            ├── App.jsx             # Root app, session restore & data loading
+            ├── main.jsx            # Entry point
+            ├── api/
+            │   └── client.js       # Fetch wrapper (credentials: 'include')
+            ├── config/
+            │   └── env.js          # IS_DEMO & API_BASE config
+            ├── constants/          # navigation.js, publicInfo.js, workflow.js
+            ├── context/            # HeaderActionsContext.jsx
+            ├── data/               # demoSeed.js (demo mode only)
+            ├── components/         # charts/, layout/, research/, ui/
+            ├── pages/              # account/, admin/, dashboard/, faculty/, public/, research/
+            ├── styles/             # index.css
+            └── utils/              # export.js, research.js, storage.js
+```
+
+---
+
+## 4. Backend Setup (`backend/`)
 1. Install dependencies:
    ```powershell
    cd backend
@@ -50,7 +112,7 @@ cd KnowVa
 
 ---
 
-## 4. Frontend Setup (`frontend/KnowVa_v1.3/`)
+## 5. Frontend Setup (`frontend/KnowVa_v1.3/`)
 1. Open a new terminal and install dependencies:
    ```powershell
    cd frontend/KnowVa_v1.3
