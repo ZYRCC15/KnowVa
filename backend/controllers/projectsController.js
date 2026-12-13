@@ -35,6 +35,11 @@ function formatProject(row) {
         createdAt: row.created_at,
         updatedAt: row.updated_at,
         authors: [],
+        sections: {
+            Title: row.title || '',
+            Abstract: row.abstract || '',
+            Keywords: row.keywords || '',
+        },
     };
 }
 
@@ -160,8 +165,11 @@ export async function createProject(req, res) {
 // Updates an existing research project (title, abstract, keywords, status) if the user is authorized
 export async function updateProject(req, res) {
     try {
-        const { title, abstract, keywords, conceptPaperUrl, status } = req.body || {};
-        const keywordsText = Array.isArray(keywords) ? keywords.join(', ') : (keywords ?? null);
+        const { title, abstract, keywords, conceptPaperUrl, status, sections } = req.body || {};
+        const nextTitle = title ?? (sections?.Title || null);
+        const nextAbstract = abstract ?? (sections?.Abstract || null);
+        const rawKeywords = keywords ?? sections?.Keywords;
+        const keywordsText = Array.isArray(rawKeywords) ? rawKeywords.join(', ') : (rawKeywords ?? null);
 
         // Verify ownership for students; faculty/admin can update any project
         const userResult = await query(
@@ -182,8 +190,8 @@ export async function updateProject(req, res) {
                ${isStudent ? 'AND lead_researcher_id = $7' : ''}
              RETURNING project_id, lead_researcher_id, title, abstract, keywords, concept_paper_url, status, created_at, updated_at`,
             isStudent
-                ? [title ?? null, abstract ?? null, keywordsText, conceptPaperUrl ?? null, status ?? null, req.params.id, req.userId]
-                : [title ?? null, abstract ?? null, keywordsText, conceptPaperUrl ?? null, status ?? null, req.params.id]
+                ? [nextTitle ?? null, nextAbstract ?? null, keywordsText, conceptPaperUrl ?? null, status ?? null, req.params.id, req.userId]
+                : [nextTitle ?? null, nextAbstract ?? null, keywordsText, conceptPaperUrl ?? null, status ?? null, req.params.id]
         );
 
         if (!rows[0]) {

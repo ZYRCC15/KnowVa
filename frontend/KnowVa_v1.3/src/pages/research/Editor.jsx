@@ -8,12 +8,12 @@ import { isFinalRecord } from '../../utils/research.js';
 
 // Section-by-section manuscript editor (/app/editor/:id) with completion progress meter, live preview toggle, and read-only lock for published records.
 export default function Editor({ ctx }) {
-  const nav = useNavigate(), id = useLocation().pathname.split('/').pop(), p = ctx.projects.find(x => x.id === id);
+  const nav = useNavigate(), id = useLocation().pathname.split('/').pop(), p = ctx.projects.find(x => String(x.id) === String(id));
   const [section, setSection] = useState('Methodology'), [preview, setPreview] = useState(false), [content, setContent] = useState(() => p?.sections || {}), [saved, setSaved] = useState('Not saved');
 
   useEffect(() => {
     setContent(p?.sections || {})
-  }, [id]);
+  }, [id, p]);
 
   if (!p) return <div>Manuscript not found.</div>;
 
