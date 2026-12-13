@@ -95,9 +95,9 @@ router.post('/register', async (req, res) => {
         if (!name || !email || !password) {
             return res.status(400).json({ message: 'Name, email, and password are required.' });
         }
-        if (!/^[^\s@]+@iskolarngbayan\.pup\.edu\.ph$/i.test(email.trim())) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(email.trim())) {
             return res.status(400).json({
-                message: 'Only @iskolarngbayan.pup.edu.ph email addresses are accepted.',
+                message: 'Please enter a valid email address.',
             });
         }
         if (password.length < 8) {

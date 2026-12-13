@@ -44,8 +44,8 @@ export default function Login({ setSession }) {
   async function signIn(e) {
     e.preventDefault();
     setError('');
-    if (!/^[^\s@]+@iskolarngbayan\.pup\.edu\.ph$/i.test(email)) {
-      setError('Please use your @iskolarngbayan.pup.edu.ph institutional email.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(email.trim())) {
+      setError('Please enter a valid email address.');
       return;
     }
 
@@ -121,7 +121,7 @@ export default function Login({ setSession }) {
             autoComplete="username"
             value={email}
             onChange={e => setEmail(e.target.value)}
-            placeholder="name@iskolarngbayan.pup.edu.ph"
+            placeholder="name@example.com"
           />
         </div>
         <label htmlFor="login-password">Password</label>

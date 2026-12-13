@@ -24,8 +24,8 @@ export default function UsersPage({ ctx }) {
   // Validates institutional email and creates or updates a user record via POST/PATCH /users or local demo state.
   async function save() {
     if (!form.name.trim() || !form.email.trim()) return;
-    if (!/^[^\s@]+@iskolarngbayan\.pup\.edu\.ph$/i.test(form.email)) {
-      ctx.setToast('Use a valid PUP institutional email for user records.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(form.email.trim())) {
+      ctx.setToast('Please enter a valid email address.');
       return;
     }
 
