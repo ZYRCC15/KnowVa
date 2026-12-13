@@ -15,7 +15,69 @@ cd KnowVa
 
 ---
 
-## 3. Backend Setup (`backend/`)
+## 3. Repository Structure / Architecture
+```text
+KnowVa/
+├── SETUP_GUIDE.md                  # Local setup guide (this file)
+├── GIT_WORKFLOW.md                 # Git branching, commits & PR guide
+├── backend/                        # Node.js + Express API (deployed on Render)
+│   ├── server.js                   # Entry point, middleware, CORS & route mounting
+│   ├── db/
+│   │   └── pool.js                 # PostgreSQL (Neon) connection pool
+│   ├── middleware/
+│   │   └── auth.js                 # Session token signing & requireAuth guard
+│   ├── routes/                     # Express routers (/api/*)
+│   │   ├── auth.js
+│   │   ├── usersRouter.js
+│   │   ├── notificationsRouter.js
+│   │   ├── projectsRouter.js
+│   │   ├── directoryRouter.js
+│   │   ├── invitationsRouter.js
+│   │   ├── reviewsRouter.js
+│   │   ├── mentorshipRouter.js
+│   │   ├── settingsRouter.js
+│   │   └── auditRouter.js
+│   ├── controllers/                # Route handlers & SQL queries
+│   │   ├── usersController.js
+│   │   ├── notificationsController.js
+│   │   ├── projectsController.js
+│   │   ├── directoryController.js
+│   │   ├── invitationsController.js
+│   │   ├── reviewsController.js
+│   │   ├── mentorshipController.js
+│   │   ├── settingsController.js
+│   │   └── auditController.js
+│   ├── utils/
+│   │   └── mailer.js               # Nodemailer SMTP helper (invitation emails)
+│   ├── Database/                   # SQL schema & seed scripts (reference only)
+│   ├── uploaded/                   # Local avatar & manuscript uploads (gitignored)
+│   ├── MODULE_INTEGRATION.md       # Summary of integrated modules & endpoints
+│   ├── .env.example                # Backend env variable template
+│   └── package.json
+└── frontend/
+    └── KnowVa_v1.3/                # React + Vite app (deployed on Vercel)
+        ├── vercel.json             # SPA routing rewrite config
+        ├── .env.example            # Frontend env variable template
+        ├── package.json
+        └── src/
+            ├── App.jsx             # Root app, session restore & data loading
+            ├── main.jsx            # Entry point
+            ├── api/
+            │   └── client.js       # Fetch wrapper (credentials: 'include')
+            ├── config/
+            │   └── env.js          # IS_DEMO & API_BASE config
+            ├── constants/          # navigation.js, publicInfo.js, workflow.js
+            ├── context/            # HeaderActionsContext.jsx
+            ├── data/               # demoSeed.js (demo mode only)
+            ├── components/         # charts/, layout/, research/, ui/
+            ├── pages/              # account/, admin/, dashboard/, faculty/, public/, research/
+            ├── styles/             # index.css
+            └── utils/              # export.js, research.js, storage.js
+```
+
+---
+
+## 4. Backend Setup (`backend/`)
 1. Install dependencies:
    ```powershell
    cd backend
@@ -33,7 +95,15 @@ cd KnowVa
    ```powershell
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
-   *(Optional)* For real invitation emails, add `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` to `backend/.env` or `backend/.env.local`.
+   *(Optional)* For real invitation emails, add `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` to `backend/.env` or `backend/.env.local`. (refer to [.env.example](backend/.env.example))
+   ```dotenv
+   SMTP_HOST=smtp.gmail.com
+   SMTP_PORT=587
+   SMTP_USER=[EMAIL_ADDRESS]
+   SMTP_PASS=create-one-at-https://myaccount.google.com/apppasswords
+   SMTP_FROM="KnowVa <[EMAIL_ADDRESS]>"
+   ```
+
 3. Start the backend server:
    ```powershell
    node --env-file-if-exists=.env --env-file-if-exists=.env.local server.js
@@ -42,7 +112,7 @@ cd KnowVa
 
 ---
 
-## 4. Frontend Setup (`frontend/KnowVa_v1.3/`)
+## 5. Frontend Setup (`frontend/KnowVa_v1.3/`)
 1. Open a new terminal and install dependencies:
    ```powershell
    cd frontend/KnowVa_v1.3
@@ -69,22 +139,35 @@ For the best experience working on the project, it is recommended to open three 
 ```powershell
 cd KnowVa\backend
 ```
-This is where you'll run `node --env-file-if-exists=.env --env-file-if-exists=.env.local server.js` for the backend.
+> This is where you'll run `node --env-file-if-exists=.env --env-file-if-exists=.env.local server.js` for the backend.
 
 2. Open another terminal, then cd to your frontend directory. Rename the terminal to `frontend` by right-clicking on it on the taskbar and selecting "Rename".
 
 ```powershell
 cd KnowVa\frontend\KnowVa_v1.3
 ```
-This is where you'll run `npm run dev` for the frontend.
+> This is where you'll run `npm run dev` for the frontend.
 
 3. Open another terminal by clicking on the plus sign on the terminal window and cd to your knowva root directory. Rename the terminal to `git commands` by right-clicking on it on the taskbar and selecting "Rename".
 
 ```powershell
 cd KnowVa
 ```
-This is where you'll run `git commands`.
+> This is where you'll run `git commands`.
 
 
+# IMPORTANT:
+Do ***NOT*** run any commands that does any kind of modifications to the database, ***IT WILL DIRECTLY AFFECT THE PROJECT'S DEPLOYED DATABASE***. For example, running the following command: 
 
-Proceed with the `GIT_WORKFLOW.md` after understanding the setup guide to learn the best practices of Git and how to create pull requests.
+```powershell
+node --env-file-if-exists=.env --env-file-if-exists=.env.local -e 
+"import('./db/index.js').then(async ({pindex}) => { const fs = await import('fs'); 
+await pindex.query(fs.readFileSync('Database/juan_seed.sql', 'utf8')); 
+console.log('Juan demo data seeded!'); process.exit(0); })"
+
+```
+
+> will **reset** the database to its initial state, deleting all existing data. Only run this command if you are explicitly asked to do so by the database owner.
+
+
+Proceed with the [GIT_WORKFLOW.md](GIT_WORKFLOW.md) after understanding the setup guide to learn the best practices of Git and how to create pull requests.
