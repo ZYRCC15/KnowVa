@@ -13,15 +13,18 @@ import { createProjectInvitation } from '../controllers/invitationsController.js
 
 const router = express.Router();
 
-// Multer middleware: holds uploaded manuscript in memory, 15 MB limit, PDF/DOC/DOCX only
+// Multer middleware: holds uploaded manuscript/supporting doc in memory, 20 MB limit
 const ALLOWED_MIME = [
     'application/pdf',
     'application/msword',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'text/plain',
 ];
 const uploadDoc = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 15 * 1024 * 1024 },
+    limits: { fileSize: 20 * 1024 * 1024 },
     fileFilter: (_req, file, cb) => {
         if (ALLOWED_MIME.includes(file.mimetype)) {
             cb(null, true);

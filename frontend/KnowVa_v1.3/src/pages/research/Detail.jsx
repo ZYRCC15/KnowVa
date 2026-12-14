@@ -213,7 +213,13 @@ export default function Detail({ ctx }) {
                 (p.files || []).length ? (p.files || []).map((f, i) => <div className="document-item" key={i}>
                   <FileText size={20} />
                   <b>{typeof f === 'string' ? f : f.name}</b>
-                  <span>Saved metadata only</span>
+                  {f.url ? (
+                    <a href={f.url} target="_blank" rel="noreferrer" className="text-button">
+                      Open File
+                    </a>
+                  ) : (
+                    <span>Saved metadata only</span>
+                  )}
                 </div>) : <div className="empty-state">
                   No document metadata has been added. Use the research wizard to add documents.
                 </div>
