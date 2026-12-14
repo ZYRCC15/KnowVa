@@ -2,8 +2,12 @@
 export const sameEmail = (a, b) => Boolean(a && b) && String(a).toLowerCase() === String(b).toLowerCase();
 // Returns true when a project is Published or Completed, locking it as read-only across the UI.
 export const isFinalRecord = (p) => ['published', 'completed'].includes(String(p?.status || '').trim().toLowerCase()) || ['published', 'completed', 'publication recorded'].includes(String(p?.stage || '').trim().toLowerCase()) || ['published', 'completed'].includes(String(p?.publicationStatus || p?.publication_status || '').trim().toLowerCase());
-// Checks whether the current user owns or is the Lead Author of a research project.
-export const ownsResearch = (p, s) => Boolean(p && s) && (sameEmail(p.ownerEmail, s.email) || (!p.ownerEmail && String(p.lead || '').toLowerCase() === String(s.name || '').replace(/^Dr\.\s*/, '').toLowerCase()) || (p.authors || []).some(a => sameEmail(a.email, s.email) && a.role === 'Lead Author'));
+// Checks whether the current user owns or is a linked author/co-author on a research project.
+export const ownsResearch = (p, s) => Boolean(p && s) && (
+  sameEmail(p.ownerEmail, s.email) ||
+  (!p.ownerEmail && String(p.lead || '').toLowerCase() === String(s.name || '').replace(/^Dr\.\s*/, '').toLowerCase()) ||
+  (p.authors || []).some(a => sameEmail(a.email, s.email) || (s.id != null && a.id != null && String(a.id) === String(s.id)))
+);
 // Checks whether a project is supervised by the signed-in faculty adviser (excluding their own research).
 export const isStudentResearchForFaculty = (p, s) => Boolean(p && s) && (sameEmail(p.advisorEmail, s.email) || ((p.advisors || []).some(a => sameEmail(a.email, s.email)))) && !ownsResearch(p, s);
 // Filters peer-review assignments belonging to the currently signed-in faculty reviewer.

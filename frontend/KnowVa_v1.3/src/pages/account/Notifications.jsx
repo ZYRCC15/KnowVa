@@ -1,5 +1,5 @@
 // User notifications center (/app/notifications)
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Search } from 'lucide-react';
 import { apiRequest } from '../../api/client.js';
@@ -9,6 +9,19 @@ import { HeaderActions } from '../../context/HeaderActionsContext.jsx';
 // Notification Center (/app/notifications) with search, All/Unread/System filters, and bulk mark-as-read functionality.
 export default function Notifications({ ctx }) {
   const [q, setQ] = useState(''), [tab, setTab] = useState('ALL');
+
+  // Revalidate notifications on mount and window focus (no background polling timer)
+  useEffect(() => {
+    if (ctx.isDemo) return;
+    const sync = () => {
+      apiRequest('/notifications')
+        .then(data => { if (data?.notifications) ctx.setNotices(data.notifications); })
+        .catch(() => {});
+    };
+    sync();
+    window.addEventListener('focus', sync);
+    return () => window.removeEventListener('focus', sync);
+  }, [ctx.isDemo]);
 
   const items = ctx.notices.filter(n => (tab === 'ALL' || tab === 'UNREAD' && !n.read || tab === 'SYSTEM' && n.type === 'system') && [n.title, n.text].join(' ').toLowerCase().includes(q.toLowerCase()));
 

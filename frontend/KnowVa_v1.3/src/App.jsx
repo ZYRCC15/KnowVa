@@ -90,7 +90,20 @@ export default function App() {
 
     refresh();
 
-    return () => { live = false }
+    // Re-syncs projects when the browser tab regains focus so newly shared co-author papers appear without a full reload.
+    const onFocus = () => {
+      apiRequest('/projects')
+        .then(data => {
+          if (live) setProjects(Array.isArray(data) ? data : (data.items || data.projects || []));
+        })
+        .catch(() => {});
+    };
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      live = false;
+      window.removeEventListener('focus', onFocus);
+    }
   }, [session?.id]);
 
   // Automatically dismisses the active toast notification after 3.5 seconds.
