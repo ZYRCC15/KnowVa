@@ -54,6 +54,9 @@ function formatProject(row) {
         conceptPaperUrl: row.concept_paper_url || null,
         status: label,
         stage: label,
+        date: row.status === 'DRAFT' || !row.created_at
+            ? null
+            : new Date(row.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
         createdAt: row.created_at,
         updatedAt: row.updated_at,
         authors: [],
