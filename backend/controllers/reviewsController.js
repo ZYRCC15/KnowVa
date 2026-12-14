@@ -36,7 +36,7 @@ export async function getReviews(req, res) {
              JOIN research_projects rp ON rp.project_id = m.project_id
              JOIN users u ON u.user_id = pr.reviewer_id
              JOIN users lead_u ON lead_u.user_id = rp.lead_researcher_id
-             ${isStudent ? 'WHERE rp.lead_researcher_id = $1' : isReviewer ? 'WHERE pr.reviewer_id = $1' : ''}
+             ${isStudent ? 'WHERE (rp.lead_researcher_id = $1 OR EXISTS (SELECT 1 FROM project_authors pa WHERE pa.project_id = rp.project_id AND pa.user_id = $1))' : isReviewer ? 'WHERE pr.reviewer_id = $1' : ''}
              ORDER BY pr.review_id DESC
              LIMIT 100`,
             isStudent || isReviewer ? [req.userId] : []
@@ -79,7 +79,7 @@ export async function submitEvaluation(req, res) {
              WHERE pr.manuscript_id = m.manuscript_id
                AND m.project_id = $4
                AND pr.reviewer_id = $5
-             RETURNING pr.review_id AS id, pr.review_status AS status, pr.comments, pr.scores, pr.revisions, pr.reviewed_at AS "reviewedAt"`,
+             RETURNING pr.review_id AS id, pr.review_id AS "reviewId", m.project_id AS "projectId", pr.review_status AS status, pr.comments, pr.scores, pr.revisions, pr.reviewed_at AS "reviewedAt"`,
             [reviewStatus, comments ?? null, Boolean(final), projectId, req.userId, scores ? JSON.stringify(scores) : null, revisions ?? null]
         );
 
@@ -100,6 +100,31 @@ export async function submitEvaluation(req, res) {
                     `UPDATE research_projects SET status = $1::project_status WHERE project_id = $2`,
                     [nextProjectStatus, projectId]
                 );
+            }
+
+            // Notify the lead researcher and linked co-authors that a peer review decision was submitted
+            const projRes = await query(
+                `SELECT title, lead_researcher_id FROM research_projects WHERE project_id = $1`,
+                [projectId]
+            );
+            const proj = projRes.rows[0];
+            if (proj) {
+                const authorRows = await query(
+                    `SELECT DISTINCT user_id FROM project_authors WHERE project_id = $1 AND user_id IS NOT NULL`,
+                    [projectId]
+                );
+                const recipientIds = new Set([proj.lead_researcher_id, ...authorRows.rows.map(a => a.user_id)].filter(Boolean));
+                const feedbackSnippet = (revisions || comments || '').trim().slice(0, 140);
+                const noticeTitle = `Peer Review: ${recommendation || reviewStatus}`;
+                const noticeMsg = feedbackSnippet
+                    ? `"${proj.title}" was reviewed: ${feedbackSnippet}`
+                    : `"${proj.title}" has a new peer review decision (${recommendation || reviewStatus}).`;
+                for (const uid of recipientIds) {
+                    await query(
+                        `INSERT INTO notifications (user_id, title, message, type) VALUES ($1, $2, $3, 'review')`,
+                        [uid, noticeTitle, noticeMsg]
+                    ).catch(() => {});
+                }
             }
         }
 

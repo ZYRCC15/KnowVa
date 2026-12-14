@@ -7,6 +7,7 @@ import {
 
 from 'lucide-react';
 import AuthorList from '../../components/research/AuthorList.jsx';
+import ReviewFeedbackCard from '../../components/research/ReviewFeedbackCard.jsx';
 import ValidationReadiness from '../../components/research/ValidationReadiness.jsx';
 import { badge } from '../../components/ui/BadgesAndMetrics.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -228,9 +229,30 @@ export default function Detail({ ctx }) {
             </Panel> : tab === 'Reviews' ? <Panel title="Peer Review">
               <InfoField label="ASSIGNED REVIEWER" value={p.reviewer || 'Not yet assigned'} />
               <InfoField label="CURRENT STATUS" value={p.status} />
-              {
-                ctx.session.role !== 'student' && !isFinalRecord(p) && <Button onClick={() => nav('/app/evaluation/' + id)}>Open Review Workspace</Button>
-              }
+              {(() => {
+                const projectReviews = (ctx.reviews || []).filter(r => String(r.projectId || r.id) === String(p.id));
+                return projectReviews.length ? (
+                  projectReviews.map((r, idx) => (
+                    <ReviewFeedbackCard
+                      key={r.reviewId || r.id || idx}
+                      review={r}
+                      fallbackReviewer={p.reviewer}
+                    />
+                  ))
+                ) : (
+                  <div className="empty-state" style={{ marginTop: 12 }}>
+                    No peer-review feedback has been recorded for this paper yet.
+                  </div>
+                );
+              })()}
+              <div className="inline-actions" style={{ marginTop: 14 }}>
+                {ctx.session.role !== 'student' && !isFinalRecord(p) && (
+                  <Button onClick={() => nav('/app/evaluation/' + id)}>Open Review Workspace</Button>
+                )}
+                {ownsResearch(p, ctx.session) && !isFinalRecord(p) && (
+                  <Button variant="outline" onClick={() => nav('/app/editor/' + id)}>Open Manuscript Editor</Button>
+                )}
+              </div>
 
             </Panel> : tab === 'Validation' ? <Panel title="Manuscript Validation" className="validation-readiness-panel">
               <ValidationReadiness project={p} />
