@@ -8,7 +8,7 @@ import { assignedReviewsFor } from '../../utils/research.js';
 // Displays peer-review assignments for the signed-in faculty member with deadline highlighting and direct links to the evaluation rubric.
 export default function ReviewTable({ ctx, short = false, completed = false }) {
   const nav = useNavigate();
-  const arr = assignedReviewsFor(ctx.reviews, ctx.session).filter(r => !completed || r.status === 'Completed');
+  const arr = assignedReviewsFor(ctx.reviews, ctx.session).filter(r => !completed || ['Completed', 'APPROVED', 'REJECTED'].includes(r.status));
 
   return (
     <div className="table-scroll">
@@ -26,7 +26,7 @@ export default function ReviewTable({ ctx, short = false, completed = false }) {
         <tbody>
           {
             arr.length ? arr.slice(0, short ? 4 : 99).map(r => {
-              let p = ctx.projects.find(p => p.id === r.id);
+              let p = ctx.projects.find(p => String(p.id) === String(r.id));
 
               return (
                 <tr key={r.id}>

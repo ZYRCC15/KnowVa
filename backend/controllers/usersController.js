@@ -2,6 +2,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import bcrypt from 'bcrypt';
 import { query } from '../db/pool.js';
+import { uploadToCloudinary } from '../utils/cloudinary.js';
 
 // Checks whether the signed-in user has ADMIN role
 async function isAdmin(userId) {
@@ -175,21 +176,33 @@ export async function uploadMyAvatar(req, res) {
             'image/webp': '.webp',
         };
         const ext = extMap[req.file.mimetype] || '.jpg';
-        const avatarsDir = path.resolve('uploaded', 'avatars');
-        await fs.mkdir(avatarsDir, { recursive: true });
-
-        // Remove any previous avatar files for this user
-        const existing = await fs.readdir(avatarsDir);
-        await Promise.all(
-            existing
-                .filter(f => f.startsWith(`user-${req.userId}-`))
-                .map(f => fs.unlink(path.join(avatarsDir, f)).catch(() => {}))
-        );
-
         const filename = `user-${req.userId}-${Date.now()}${ext}`;
-        await fs.writeFile(path.join(avatarsDir, filename), req.file.buffer);
 
-        const avatarUrl = `${req.protocol}://${req.get('host')}/uploaded/avatars/${filename}`;
+        // Upload to Cloudinary when configured; otherwise save locally under /uploaded/avatars
+        const cloud = await uploadToCloudinary({
+            buffer: req.file.buffer,
+            filename,
+            mimetype: req.file.mimetype,
+            folder: 'knowva/avatars',
+            resourceType: 'image',
+        });
+
+        let avatarUrl;
+        if (cloud) {
+            avatarUrl = cloud.url;
+        } else {
+            const avatarsDir = path.resolve('uploaded', 'avatars');
+            await fs.mkdir(avatarsDir, { recursive: true });
+            const existing = await fs.readdir(avatarsDir);
+            await Promise.all(
+                existing
+                    .filter(f => f.startsWith(`user-${req.userId}-`))
+                    .map(f => fs.unlink(path.join(avatarsDir, f)).catch(() => {}))
+            );
+            await fs.writeFile(path.join(avatarsDir, filename), req.file.buffer);
+            avatarUrl = `${req.protocol}://${req.get('host')}/uploaded/avatars/${filename}`;
+        }
+
         await query(`UPDATE users SET avatar_url = $1 WHERE user_id = $2`, [avatarUrl, req.userId]);
         res.json({ avatarUrl });
     } catch (err) {

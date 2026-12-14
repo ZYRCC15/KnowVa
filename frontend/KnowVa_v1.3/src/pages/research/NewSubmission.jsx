@@ -44,7 +44,8 @@ export default function NewSubmission({ ctx }) {
       name: file.name,
       size: file.size,
       type: ext,
-      selectedAt: new Date().toISOString()
+      selectedAt: new Date().toISOString(),
+      file
     })
   };
 
@@ -461,7 +462,7 @@ export default function NewSubmission({ ctx }) {
               onDrop={
                 e => {
                   e.preventDefault();
-                  upd('files', [...(d.files || []), ...Array. from (e.dataTransfer.files).map(f => ({ name: f.name, size: f.size }))])
+                  upd('files', [...(d.files || []), ...Array.from(e.dataTransfer.files).map(f => ({ name: f.name, size: f.size, file: f }))])
                 }
               }
 
@@ -477,7 +478,7 @@ export default function NewSubmission({ ctx }) {
                   accept=".pdf,.docx,.xlsx,.doc,.xls,.txt"
                   onChange={
                     e => {
-                      upd('files', [...(d.files || []), ...Array. from (e.target.files || []).map(f => ({ name: f.name, size: f.size }))]);
+                      upd('files', [...(d.files || []), ...Array.from(e.target.files || []).map(f => ({ name: f.name, size: f.size, file: f }))]);
                       e.target.value = ''
                     }
                   }

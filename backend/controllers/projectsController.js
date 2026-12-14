@@ -1,6 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { query } from '../db/pool.js';
+import { uploadToCloudinary } from '../utils/cloudinary.js';
 
 // Maps database project_status enum values to human-readable frontend stages
 const STATUS_TO_STAGE = {
@@ -24,6 +25,7 @@ function formatProject(row) {
         lead: row.lead_researcher_name || undefined,
         email: row.lead_email || undefined,
         department: row.department || '',
+        reviewer: row.reviewer_name || undefined,
         reviewerEmail: row.reviewer_email || undefined,
         advisorEmail: row.reviewer_email || undefined,
         title: row.title,
@@ -75,7 +77,16 @@ export async function getProjects(req, res) {
                         WHERE m_rev.project_id = rp.project_id
                         ORDER BY pr_rev.review_id DESC
                         LIMIT 1
-                    ) AS reviewer_email
+                    ) AS reviewer_email,
+                    (
+                        SELECT (u_rev.first_name || ' ' || u_rev.last_name)
+                        FROM manuscripts m_rev
+                        JOIN peer_reviews pr_rev ON pr_rev.manuscript_id = m_rev.manuscript_id
+                        JOIN users u_rev ON u_rev.user_id = pr_rev.reviewer_id
+                        WHERE m_rev.project_id = rp.project_id
+                        ORDER BY pr_rev.review_id DESC
+                        LIMIT 1
+                    ) AS reviewer_name
              FROM research_projects rp
              JOIN users u ON u.user_id = rp.lead_researcher_id
              ${isStudent ? `WHERE rp.lead_researcher_id = $1 OR rp.status = 'APPROVED' OR EXISTS (
@@ -128,6 +139,32 @@ export async function getProjects(req, res) {
                 }
                 p.authors = list;
             }
+
+            // Batch-fetch uploaded manuscripts/documents so Research Details -> Documents renders real links
+            const msResult = await query(
+                `SELECT manuscript_id, project_id, version_number, file_url, uploaded_at
+                 FROM manuscripts
+                 WHERE project_id = ANY($1::int[])
+                 ORDER BY version_number DESC, manuscript_id DESC`,
+                [projectIds]
+            );
+            const filesByProject = new Map();
+            for (const m of msResult.rows) {
+                if (/^PROJECT-\d+-V1\.pdf$/.test(m.file_url || '')) continue;
+                if (!filesByProject.has(m.project_id)) filesByProject.set(m.project_id, []);
+                const rawName = decodeURIComponent(String(m.file_url || '').split('/').pop() || `Document v${m.version_number}`);
+                const cleanName = rawName.replace(/-\d{13}(\.[^.]+)$/, '$1');
+                filesByProject.get(m.project_id).push({
+                    id: m.manuscript_id,
+                    name: cleanName,
+                    url: m.file_url,
+                    version: m.version_number,
+                    uploadedAt: m.uploaded_at,
+                });
+            }
+            for (const p of projects) {
+                p.files = filesByProject.get(p.id) || [];
+            }
         }
 
         res.json({ projects });
@@ -135,6 +172,42 @@ export async function getProjects(req, res) {
         console.error('Fetch projects error:', err.message);
         res.status(500).json({ message: 'Unable to load research projects.' });
     }
+}
+
+// Assigns a faculty reviewer/adviser to a project by creating an initial manuscript + peer_reviews row if needed
+async function assignReviewerIfPresent(projectId, targetEmail, fallbackFileUrl = null) {
+    const normalized = String(targetEmail || '').trim().toLowerCase();
+    if (!normalized) return null;
+
+    const reviewerRes = await query(
+        `SELECT user_id, email FROM users WHERE lower(email) = $1 AND is_active = TRUE`,
+        [normalized]
+    );
+    const reviewer = reviewerRes.rows[0];
+    if (!reviewer) return null;
+
+    const existingMs = await query(
+        `SELECT manuscript_id FROM manuscripts WHERE project_id = $1 ORDER BY version_number DESC LIMIT 1`,
+        [projectId]
+    );
+    const manuscriptId = existingMs.rows[0]?.manuscript_id || (await query(
+        `INSERT INTO manuscripts (project_id, version_number, file_url)
+         VALUES ($1, 1, $2) RETURNING manuscript_id`,
+        [projectId, fallbackFileUrl || `PROJECT-${projectId}-V1.pdf`]
+    )).rows[0].manuscript_id;
+
+    const existingReview = await query(
+        `SELECT review_id FROM peer_reviews WHERE manuscript_id = $1 AND reviewer_id = $2`,
+        [manuscriptId, reviewer.user_id]
+    );
+    if (!existingReview.rows[0]) {
+        await query(
+            `INSERT INTO peer_reviews (manuscript_id, reviewer_id, review_status)
+             VALUES ($1, $2, 'ASSIGNED'::review_status)`,
+            [manuscriptId, reviewer.user_id]
+        );
+    }
+    return reviewer.email;
 }
 
 // Creates a new research project (as DRAFT or SUBMITTED) for the signed-in user
@@ -191,7 +264,7 @@ export async function createProject(req, res) {
 // Updates an existing research project (title, abstract, keywords, status) if the user is authorized
 export async function updateProject(req, res) {
     try {
-        const { title, abstract, keywords, conceptPaperUrl, status, sections } = req.body || {};
+        const { title, abstract, keywords, conceptPaperUrl, status, sections, reviewerEmail, advisorEmail } = req.body || {};
         const nextTitle = title ?? (sections?.Title || null);
         const nextAbstract = abstract ?? (sections?.Abstract || null);
         const rawKeywords = keywords ?? sections?.Keywords;
@@ -223,6 +296,9 @@ export async function updateProject(req, res) {
         if (!rows[0]) {
             return res.status(404).json({ message: 'Research project not found or not permitted.' });
         }
+
+        const assignedEmail = await assignReviewerIfPresent(req.params.id, reviewerEmail || advisorEmail, conceptPaperUrl);
+        if (assignedEmail) rows[0].reviewer_email = assignedEmail;
 
         res.json({ project: formatProject(rows[0]) });
     } catch (err) {
@@ -260,26 +336,57 @@ export async function uploadManuscript(req, res) {
 
         const projectId = req.params.id;
         const ext = path.extname(req.file.originalname || '').toLowerCase() || '.pdf';
-        const manuscriptsDir = path.resolve('uploaded', 'manuscripts');
-        await fs.mkdir(manuscriptsDir, { recursive: true });
+        const baseName = path.basename(req.file.originalname || 'manuscript', ext)
+            .replace(/[^a-zA-Z0-9._-]+/g, '_')
+            .replace(/^_+|_+$/g, '') || 'manuscript';
+        const stampedBase = `${baseName}-${Date.now()}`;
+        const filename = `${stampedBase}${ext}`;
 
-        const filename = `project-${projectId}-${Date.now()}${ext}`;
-        await fs.writeFile(path.join(manuscriptsDir, filename), req.file.buffer);
-        const fileUrl = `${req.protocol}://${req.get('host')}/uploaded/manuscripts/${filename}`;
+        // Upload to Cloudinary with a readable publicId derived from the user's original filename
+        const cloud = await uploadToCloudinary({
+            buffer: req.file.buffer,
+            filename,
+            mimetype: req.file.mimetype,
+            folder: 'knowva/manuscripts',
+            resourceType: 'auto',
+            publicId: stampedBase,
+        });
 
-        // Increment version_number automatically for each new upload on this project
-        const { rows } = await query(
-            `INSERT INTO manuscripts (project_id, version_number, file_url)
-             VALUES (
-                 $1,
-                 (SELECT COALESCE(MAX(version_number), 0) + 1 FROM manuscripts WHERE project_id = $1),
-                 $2
-             )
+        let fileUrl;
+        if (cloud) {
+            fileUrl = cloud.url;
+        } else {
+            const manuscriptsDir = path.resolve('uploaded', 'manuscripts');
+            await fs.mkdir(manuscriptsDir, { recursive: true });
+            await fs.writeFile(path.join(manuscriptsDir, filename), req.file.buffer);
+            fileUrl = `${req.protocol}://${req.get('host')}/uploaded/manuscripts/${filename}`;
+        }
+
+        // Replace placeholder V1 row if one exists from reviewer assignment; otherwise insert next version
+        const placeholder = await query(
+            `UPDATE manuscripts
+             SET file_url = $1, uploaded_at = CURRENT_TIMESTAMP
+             WHERE project_id = $2 AND file_url = $3
              RETURNING manuscript_id AS id, project_id AS "projectId", version_number AS version,
                        file_url AS "fileUrl", ai_validation_status AS "aiValidationStatus",
                        uploaded_at AS "uploadedAt"`,
-            [projectId, fileUrl]
+            [fileUrl, projectId, `PROJECT-${projectId}-V1.pdf`]
         );
+
+        const rows = placeholder.rows.length
+            ? placeholder.rows
+            : (await query(
+                `INSERT INTO manuscripts (project_id, version_number, file_url)
+                 VALUES (
+                     $1,
+                     (SELECT COALESCE(MAX(version_number), 0) + 1 FROM manuscripts WHERE project_id = $1),
+                     $2
+                 )
+                 RETURNING manuscript_id AS id, project_id AS "projectId", version_number AS version,
+                           file_url AS "fileUrl", ai_validation_status AS "aiValidationStatus",
+                           uploaded_at AS "uploadedAt"`,
+                [projectId, fileUrl]
+            )).rows;
 
         res.status(201).json({ manuscript: rows[0] });
     } catch (err) {
