@@ -22,7 +22,7 @@ import { isFinalRecord, ownsResearch } from '../../utils/research.js';
 export default function Detail({ ctx }) {
   const nav = useNavigate();
   const id = useLocation().pathname.split('/').pop();
-  const p = ctx.projects.find(p => p.id === id);
+  const p = ctx.projects.find(p => String(p.id) === String(id));
   const [tab, setTab] = useState('Information');
   const [conf, setConf] = useState(''), [doi, setDoi] = useState(''), [journalName, setJournalName] = useState(''), [journalSchedule, setJournalSchedule] = useState(''), [showJournal, setShowJournal] = useState(false), [showConference, setShowConference] = useState(false), [showPublication, setShowPublication] = useState(false);
 
@@ -213,7 +213,13 @@ export default function Detail({ ctx }) {
                 (p.files || []).length ? (p.files || []).map((f, i) => <div className="document-item" key={i}>
                   <FileText size={20} />
                   <b>{typeof f === 'string' ? f : f.name}</b>
-                  <span>Saved metadata only</span>
+                  {f.url ? (
+                    <a href={f.url} target="_blank" rel="noreferrer" className="text-button">
+                      Open File
+                    </a>
+                  ) : (
+                    <span>Saved metadata only</span>
+                  )}
                 </div>) : <div className="empty-state">
                   No document metadata has been added. Use the research wizard to add documents.
                 </div>

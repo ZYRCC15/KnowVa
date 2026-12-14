@@ -1,7 +1,9 @@
 // Role-aware dashboard (/app/dashboard) for Student, Faculty, and Admin
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, ChevronRight, ClipboardCheck, ShieldCheck, Users } from 'lucide-react';
+import { apiRequest } from '../../api/client.js';
+import { IS_DEMO } from '../../config/env.js';
 import TrendChart from '../../components/charts/TrendChart.jsx';
 import AuditTable from '../../components/research/AuditTable.jsx';
 import { badge } from '../../components/ui/BadgesAndMetrics.jsx';
@@ -14,7 +16,35 @@ import { assignedReviewsFor, ownsResearch } from '../../utils/research.js';
 export default function Dashboard({ ctx }) {
   const { session, projects, reviews, notices } = ctx;
   const nav = useNavigate();
+  const [health, setHealth] = useState(null);
+  const [auditLogs, setAuditLogs] = useState([]);
   let r = session.role;
+
+  useEffect(() => {
+    if (IS_DEMO || r !== 'admin') return;
+    let live = true;
+    Promise.allSettled([apiRequest('/health'), apiRequest('/audit')]).then(([hRes, aRes]) => {
+      if (!live) return;
+      if (hRes.status === 'fulfilled') setHealth(hRes.value);
+      if (aRes.status === 'fulfilled') {
+        const mapped = (aRes.value?.logs || []).map(l => ({
+          id: l.id,
+          time: new Date(l.time).toLocaleString('en-PH'),
+          severity: /CRITICAL|ERROR|FAILED|DELETE/i.test(l.event || '')
+            ? 'CRITICAL'
+            : /REJECTED|REVISION/i.test(l.event || '')
+              ? 'WARNING'
+              : 'INFO',
+          source: l.actor || l.actorEmail || 'System',
+          action: `${l.stage}: ${l.event}${l.projectTitle ? ` (${l.projectTitle})` : ''}`,
+          ip: 'Server',
+          status: 'Recorded',
+        }));
+        setAuditLogs(mapped);
+      }
+    });
+    return () => { live = false; };
+  }, [r]);
   const visibleProjects = session.role === 'admin' ? projects : projects.filter(p => ownsResearch(p, session));
   const facultyReviews = assignedReviewsFor(reviews, session);
   const count = (s) => visibleProjects.filter(p => p.status === s).length;
@@ -27,21 +57,29 @@ export default function Dashboard({ ctx }) {
       {
         r === 'admin' ? <>
           <div className="dash-grid">
-            <Panel title="User Growth & System Activity" action={<span className="muted">30 Days</span>}>
-              <TrendChart />
+            <Panel title="User Growth & System Activity" action={<span className="muted">All Submissions</span>}>
+              <TrendChart projects={projects} />
             </Panel>
 
             <Panel title="System Integrity">
-              <div className="integrity-row">Validation Speed <b>0.8s demo</b></div>
-              <div className="meter"><i style={{ width: '78%' }} /></div>
-              <div className="integrity-row">API Response Time <b>Not connected</b></div>
-              <div className="meter"><i style={{ width: '45%' }} /></div>
-              <div className="integrity-row">Security Threats <b>Backend required</b></div>
-              <div className="meter danger"><i style={{ width: '22%' }} /></div>
-              <div className="notice-inline">
-                <AlertTriangle size={17} />
-                Live integrity and security telemetry require a backend.
+              <div className="integrity-row">
+                NeonDB Latency <b>{IS_DEMO ? '0.8s demo' : health ? `${health.latencyMs} ms` : 'Checking...'}</b>
               </div>
+              <div className="meter"><i style={{ width: health?.ok ? '92%' : '40%' }} /></div>
+              <div className="integrity-row">
+                API Status <b>{IS_DEMO ? 'Demo' : health?.ok ? `Online (${health.db})` : 'Checking...'}</b>
+              </div>
+              <div className="meter"><i style={{ width: health?.ok ? '100%' : '20%' }} /></div>
+              <div className="integrity-row">
+                API Uptime <b>{IS_DEMO ? 'Local' : health ? `${health.uptimeSeconds}s` : '—'}</b>
+              </div>
+              <div className="meter"><i style={{ width: health?.ok ? '85%' : '15%' }} /></div>
+              {IS_DEMO && (
+                <div className="notice-inline">
+                  <AlertTriangle size={17} />
+                  Live integrity and security telemetry require a backend.
+                </div>
+              )}
             </Panel>
           </div>
           <div className="dash-grid">
@@ -87,7 +125,7 @@ export default function Dashboard({ ctx }) {
               }
 
             >
-              <AuditTable short />
+              <AuditTable short items={IS_DEMO ? undefined : auditLogs} />
             </Panel>
           </div>
         </> : r === 'faculty' ? <>

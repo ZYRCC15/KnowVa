@@ -195,15 +195,55 @@ export default function App() {
         body: { ...draft, submit }
       });
       const p = result.project || result;
-      setProjects(x => [p, ...x]);
-      let failed = 0;
-      for (const a of draft.authors || []) {
-        if (a.linkStatus === 'Pending invitation') {
-          try {
-            await inviteAuthor({ projectId: p.id, name: a.name, email: a.email, role: a.role, type: a.type })
-          } catch { failed++ }
-        }
+      const filesToUpload = [
+        ...(draft.manuscriptFile?.file ? [{ file: draft.manuscriptFile.file, name: draft.manuscriptFile.name }] : []),
+        ...(draft.files || []).filter(f => f?.file).map(f => ({ file: f.file, name: f.name }))
+      ];
+      const pendingInvites = (draft.authors || []).filter(a => a.linkStatus === 'Pending invitation');
+
+      const [uploadResults, inviteResults] = await Promise.all([
+        Promise.allSettled(filesToUpload.map(async item => {
+          const fd = new FormData();
+          fd.append('file', item.file);
+          const up = await apiRequest('/projects/' + encodeURIComponent(p.id) + '/manuscripts', {
+            method: 'POST',
+            formData: fd
+          });
+          return up?.manuscript?.fileUrl ? {
+            id: up.manuscript.id,
+            name: item.name,
+            url: up.manuscript.fileUrl,
+            version: up.manuscript.version,
+            uploadedAt: up.manuscript.uploadedAt
+          } : null;
+        })),
+        Promise.allSettled(pendingInvites.map(a =>
+          inviteAuthor({ projectId: p.id, name: a.name, email: a.email, role: a.role, type: a.type })
+        ))
+      ]);
+
+      const uploadedFiles = uploadResults
+        .filter(r => r.status === 'fulfilled' && r.value)
+        .map(r => r.value);
+      if (uploadedFiles.length) p.files = uploadedFiles;
+      if (!p.email && session?.email) p.email = session.email;
+      if (!p.lead && session?.name) {
+        p.lead = session.name;
+        p.leadResearcherName = session.name;
       }
+      if (!p.department && session?.department) p.department = session.department;
+      if (!(p.authors || []).length && session?.email) {
+        p.authors = [{
+          id: session.id,
+          name: session.name || session.email,
+          email: session.email,
+          role: 'Lead Author',
+          type: 'Internal',
+          linkStatus: 'Linked'
+        }];
+      }
+      setProjects(x => [p, ...x]);
+      const failed = inviteResults.filter(r => r.status === 'rejected').length;
 
       setFlowDraft(defaultDraft());
       notify(failed ? 'Research saved; check invitations' : submit ? 'Research submitted' : 'Draft saved', failed ? failed + ' invitation(s) could not be queued; retry from Co-Authors Management.' : 'Saved on the server.');
