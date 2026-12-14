@@ -226,6 +226,22 @@ export default function App() {
         .filter(r => r.status === 'fulfilled' && r.value)
         .map(r => r.value);
       if (uploadedFiles.length) p.files = uploadedFiles;
+      if (!p.email && session?.email) p.email = session.email;
+      if (!p.lead && session?.name) {
+        p.lead = session.name;
+        p.leadResearcherName = session.name;
+      }
+      if (!p.department && session?.department) p.department = session.department;
+      if (!(p.authors || []).length && session?.email) {
+        p.authors = [{
+          id: session.id,
+          name: session.name || session.email,
+          email: session.email,
+          role: 'Lead Author',
+          type: 'Internal',
+          linkStatus: 'Linked'
+        }];
+      }
       setProjects(x => [p, ...x]);
       const failed = inviteResults.filter(r => r.status === 'rejected').length;
 
