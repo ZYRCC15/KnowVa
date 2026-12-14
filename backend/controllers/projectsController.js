@@ -3,6 +3,16 @@ import path from 'path';
 import { query } from '../db/pool.js';
 import { uploadToCloudinary } from '../utils/cloudinary.js';
 
+let docCategoryReady;
+// Ensures manuscripts.doc_category exists once per server process so Step 3 (manuscript) and Step 4 (supporting) uploads stay separated.
+function ensureDocCategoryColumn() {
+    if (!docCategoryReady) {
+        docCategoryReady = query(`ALTER TABLE manuscripts ADD COLUMN IF NOT EXISTS doc_category VARCHAR(32)`)
+            .catch(() => { docCategoryReady = null; });
+    }
+    return docCategoryReady;
+}
+
 // Maps database project_status enum values to human-readable frontend stages
 const STATUS_TO_STAGE = {
     DRAFT: 'Draft',
@@ -143,9 +153,10 @@ export async function getProjects(req, res) {
                 p.authors = list;
             }
 
-            // Batch-fetch uploaded manuscripts/documents so Research Details -> Documents renders real links
+            // Batch-fetch uploaded manuscripts/documents so Research Details, Editor, and Faculty Review render real links
+            await ensureDocCategoryColumn();
             const msResult = await query(
-                `SELECT manuscript_id, project_id, version_number, file_url, uploaded_at
+                `SELECT manuscript_id, project_id, version_number, file_url, doc_category, uploaded_at
                  FROM manuscripts
                  WHERE project_id = ANY($1::int[])
                  ORDER BY version_number DESC, manuscript_id DESC`,
@@ -161,6 +172,7 @@ export async function getProjects(req, res) {
                     id: m.manuscript_id,
                     name: cleanName,
                     url: m.file_url,
+                    category: m.doc_category || null,
                     version: m.version_number,
                     uploadedAt: m.uploaded_at,
                 });
@@ -417,6 +429,8 @@ export async function uploadManuscript(req, res) {
         }
 
         const projectId = req.params.id;
+        const docCategory = req.body?.category === 'manuscript' ? 'manuscript' : 'supporting';
+        await ensureDocCategoryColumn();
         const ext = path.extname(req.file.originalname || '').toLowerCase() || '.pdf';
         const baseName = path.basename(req.file.originalname || 'manuscript', ext)
             .replace(/[^a-zA-Z0-9._-]+/g, '_')
@@ -447,27 +461,28 @@ export async function uploadManuscript(req, res) {
         // Replace placeholder V1 row if one exists from reviewer assignment; otherwise insert next version
         const placeholder = await query(
             `UPDATE manuscripts
-             SET file_url = $1, uploaded_at = CURRENT_TIMESTAMP
-             WHERE project_id = $2 AND file_url = $3
+             SET file_url = $1, doc_category = $2, uploaded_at = CURRENT_TIMESTAMP
+             WHERE project_id = $3 AND file_url = $4
              RETURNING manuscript_id AS id, project_id AS "projectId", version_number AS version,
-                       file_url AS "fileUrl", ai_validation_status AS "aiValidationStatus",
+                       file_url AS "fileUrl", doc_category AS "category", ai_validation_status AS "aiValidationStatus",
                        uploaded_at AS "uploadedAt"`,
-            [fileUrl, projectId, `PROJECT-${projectId}-V1.pdf`]
+            [fileUrl, docCategory, projectId, `PROJECT-${projectId}-V1.pdf`]
         );
 
         const rows = placeholder.rows.length
             ? placeholder.rows
             : (await query(
-                `INSERT INTO manuscripts (project_id, version_number, file_url)
+                `INSERT INTO manuscripts (project_id, version_number, file_url, doc_category)
                  VALUES (
                      $1,
                      (SELECT COALESCE(MAX(version_number), 0) + 1 FROM manuscripts WHERE project_id = $1),
-                     $2
+                     $2,
+                     $3
                  )
                  RETURNING manuscript_id AS id, project_id AS "projectId", version_number AS version,
-                           file_url AS "fileUrl", ai_validation_status AS "aiValidationStatus",
+                           file_url AS "fileUrl", doc_category AS "category", ai_validation_status AS "aiValidationStatus",
                            uploaded_at AS "uploadedAt"`,
-                [projectId, fileUrl]
+                [projectId, fileUrl, docCategory]
             )).rows;
 
         res.status(201).json({ manuscript: rows[0] });
