@@ -13,6 +13,16 @@ function ensureDocCategoryColumn() {
     return docCategoryReady;
 }
 
+let sectionsColReady;
+// Ensures research_projects.sections_json exists once per server process so Write Online and Editor sections persist in Neon.
+function ensureSectionsColumn() {
+    if (!sectionsColReady) {
+        sectionsColReady = query(`ALTER TABLE research_projects ADD COLUMN IF NOT EXISTS sections_json JSONB`)
+            .catch(() => { sectionsColReady = null; });
+    }
+    return sectionsColReady;
+}
+
 // Maps database project_status enum values to human-readable frontend stages
 const STATUS_TO_STAGE = {
     DRAFT: 'Draft',
@@ -48,6 +58,9 @@ function formatProject(row) {
         updatedAt: row.updated_at,
         authors: [],
         sections: {
+            ...(typeof row.sections_json === 'string'
+                ? JSON.parse(row.sections_json || '{}')
+                : (row.sections_json || {})),
             Title: row.title || '',
             Abstract: row.abstract || '',
             Keywords: row.keywords || '',
@@ -69,9 +82,10 @@ export async function getProjects(req, res) {
         }
 
         const isStudent = role === 'STUDENT';
+        await ensureSectionsColumn();
         const { rows } = await query(
             `SELECT rp.project_id, rp.lead_researcher_id, rp.title, rp.abstract,
-                    rp.keywords, rp.concept_paper_url, rp.status, rp.created_at, rp.updated_at,
+                    rp.keywords, rp.concept_paper_url, rp.sections_json, rp.status, rp.created_at, rp.updated_at,
                     (u.first_name || ' ' || u.last_name) AS lead_researcher_name,
                     u.email AS lead_email,
                     u.department,
@@ -315,19 +329,21 @@ async function assignReviewerIfPresent(projectId, targetEmail, fallbackFileUrl =
 // Creates a new research project (as DRAFT or SUBMITTED) for the signed-in user
 export async function createProject(req, res) {
     try {
-        const { title, abstract, keywords, conceptPaperUrl, submit, advisorEmail, reviewerEmail, authors } = req.body || {};
+        const { title, abstract, keywords, conceptPaperUrl, sections, submit, advisorEmail, reviewerEmail, authors } = req.body || {};
         if (!title || !title.trim()) {
             return res.status(400).json({ message: 'Project title is required.' });
         }
 
         const status = submit ? 'SUBMITTED' : 'DRAFT';
         const keywordsText = Array.isArray(keywords) ? keywords.join(', ') : (keywords || null);
+        const sectionsJson = sections && typeof sections === 'object' ? JSON.stringify(sections) : null;
+        await ensureSectionsColumn();
 
         const { rows } = await query(
-            `INSERT INTO research_projects (lead_researcher_id, title, abstract, keywords, concept_paper_url, status)
-             VALUES ($1, $2, $3, $4, $5, $6::project_status)
-             RETURNING project_id, lead_researcher_id, title, abstract, keywords, concept_paper_url, status, created_at, updated_at`,
-            [req.userId, title.trim(), abstract || null, keywordsText, conceptPaperUrl || null, status]
+            `INSERT INTO research_projects (lead_researcher_id, title, abstract, keywords, concept_paper_url, sections_json, status)
+             VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::project_status)
+             RETURNING project_id, lead_researcher_id, title, abstract, keywords, concept_paper_url, sections_json, status, created_at, updated_at`,
+            [req.userId, title.trim(), abstract || null, keywordsText, conceptPaperUrl || null, sectionsJson, status]
         );
 
         const project = rows[0];
@@ -359,6 +375,8 @@ export async function updateProject(req, res) {
         const nextAbstract = abstract ?? (sections?.Abstract || null);
         const rawKeywords = keywords ?? sections?.Keywords;
         const keywordsText = Array.isArray(rawKeywords) ? rawKeywords.join(', ') : (rawKeywords ?? null);
+        const sectionsJson = sections && typeof sections === 'object' ? JSON.stringify(sections) : null;
+        await ensureSectionsColumn();
 
         // Verify ownership for students; faculty/admin can update any project
         const userResult = await query(
@@ -374,13 +392,14 @@ export async function updateProject(req, res) {
                  abstract          = COALESCE($2, abstract),
                  keywords          = COALESCE($3, keywords),
                  concept_paper_url = COALESCE($4, concept_paper_url),
-                 status            = COALESCE($5::project_status, status)
-             WHERE project_id = $6
-               ${isStudent ? 'AND (lead_researcher_id = $7 OR EXISTS (SELECT 1 FROM project_authors pa WHERE pa.project_id = research_projects.project_id AND pa.user_id = $7))' : ''}
-             RETURNING project_id, lead_researcher_id, title, abstract, keywords, concept_paper_url, status, created_at, updated_at`,
+                 sections_json     = COALESCE($5::jsonb, sections_json),
+                 status            = COALESCE($6::project_status, status)
+             WHERE project_id = $7
+               ${isStudent ? 'AND (lead_researcher_id = $8 OR EXISTS (SELECT 1 FROM project_authors pa WHERE pa.project_id = research_projects.project_id AND pa.user_id = $8))' : ''}
+             RETURNING project_id, lead_researcher_id, title, abstract, keywords, concept_paper_url, sections_json, status, created_at, updated_at`,
             isStudent
-                ? [nextTitle ?? null, nextAbstract ?? null, keywordsText, conceptPaperUrl ?? null, status ?? null, req.params.id, req.userId]
-                : [nextTitle ?? null, nextAbstract ?? null, keywordsText, conceptPaperUrl ?? null, status ?? null, req.params.id]
+                ? [nextTitle ?? null, nextAbstract ?? null, keywordsText, conceptPaperUrl ?? null, sectionsJson, status ?? null, req.params.id, req.userId]
+                : [nextTitle ?? null, nextAbstract ?? null, keywordsText, conceptPaperUrl ?? null, sectionsJson, status ?? null, req.params.id]
         );
 
         if (!rows[0]) {

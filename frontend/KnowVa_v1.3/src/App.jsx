@@ -66,10 +66,34 @@ export default function App() {
     }
   }, [projects, users, notices, reviews, settings, flowDraft, session, invitations, demoAvatars]);
 
-  // Restores the active authenticated user session from the backend on initial page load.
+  // Restores the active authenticated user session and keeps all browser tabs synced to one active account.
   useEffect(() => {
     if (IS_DEMO) return;
-    apiRequest('/auth/me').then(data => setSession(data.user || null)). catch (() => setSession(null)). finally (() => setAuthLoading(false))
+    let live = true;
+    const syncSession = () => {
+      apiRequest('/auth/me')
+        .then(data => { if (live) setSession(data.user || null); })
+        .catch(() => { if (live) setSession(null); })
+        .finally(() => { if (live) setAuthLoading(false); });
+    };
+    syncSession();
+
+    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('knowva-auth') : null;
+    if (channel) {
+      channel.onmessage = () => syncSession();
+    }
+    const onStorage = (e) => {
+      if (e.key === 'knowva.auth.sync') syncSession();
+    };
+    window.addEventListener('focus', syncSession);
+    window.addEventListener('storage', onStorage);
+
+    return () => {
+      live = false;
+      window.removeEventListener('focus', syncSession);
+      window.removeEventListener('storage', onStorage);
+      if (channel) channel.close();
+    };
   }, []);
 
   // Loads all workspace datasets (projects, users/directory, reviews, notifications, invitations, settings) once a user signs in.
@@ -90,11 +114,16 @@ export default function App() {
 
     refresh();
 
-    // Re-syncs projects when the browser tab regains focus so newly shared co-author papers appear without a full reload.
+    // Re-syncs projects and reviews when the browser tab regains focus so newly shared papers or reviewer feedback appear without a full reload.
     const onFocus = () => {
       apiRequest('/projects')
         .then(data => {
           if (live) setProjects(Array.isArray(data) ? data : (data.items || data.projects || []));
+        })
+        .catch(() => {});
+      apiRequest('/reviews')
+        .then(data => {
+          if (live) setReviews(Array.isArray(data) ? data : (data.items || data.reviews || []));
         })
         .catch(() => {});
     };
@@ -138,7 +167,13 @@ export default function App() {
     if (!IS_DEMO) {
       try {
         const data = await apiRequest('/projects/' + encodeURIComponent(id), { method: 'PATCH', body: patch });
-        setProjects(v => v.map(x => x.id === id ? (data.project || data) : x));
+        const updated = data.project || data;
+        setProjects(v => v.map(x => String(x.id) === String(id) ? {
+          ...x,
+          ...updated,
+          files: updated.files?.length ? updated.files : x.files,
+          authors: updated.authors?.length ? updated.authors : x.authors
+        } : x));
         notify('Research updated', 'Saved on the server.');
         return true
       } catch (e) {
@@ -360,7 +395,7 @@ export default function App() {
     notify('Profile photo removed', 'Profile updated.')
   };
 
-  // Ends the active user session via POST /auth/logout and clears local session state.
+  // Ends the active user session via POST /auth/logout, clears local session state, and notifies other open tabs.
   const logout = async () => {
     if (!IS_DEMO) {
       try {
@@ -368,7 +403,15 @@ export default function App() {
       } catch {}
     }
 
-    setSession(null)
+    setSession(null);
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel('knowva-auth');
+        ch.postMessage({ type: 'AUTH_CHANGED' });
+        ch.close();
+      }
+      localStorage.setItem('knowva.auth.sync', String(Date.now()));
+    } catch {}
   };
 
   const ctx = {
@@ -409,15 +452,15 @@ export default function App() {
     <>
       {/* Top-level public and authenticated route definitions (redirects / to /portal and protects /app/* behind an active session). */}
       <Routes>
-        <Route path="/" element={<Navigate to="/portal" replace />} />
+        <Route path="/" element={<Navigate to={session ? "/app/dashboard" : "/portal"} replace />} />
         <Route path="/website" element={<Landing />} />
         <Route path="/info/:topic" element={<InfoPage />} />
-        <Route path="/portal" element={<Portal />} />
-        <Route path="/login" element={<Login setSession={setSession} />} />
-        <Route path="/signup" element={<Signup setSession={setSession} users={users} setUsers={setUsers} />} />
+        <Route path="/portal" element={session ? <Navigate to="/app/dashboard" replace /> : <Portal />} />
+        <Route path="/login" element={session ? <Navigate to="/app/dashboard" replace /> : <Login setSession={setSession} />} />
+        <Route path="/signup" element={session ? <Navigate to="/app/dashboard" replace /> : <Signup setSession={setSession} users={users} setUsers={setUsers} />} />
         <Route path="/invitations/accept/:token" element={<InvitationAcceptance />} />
         <Route path="/app/*" element={session ? <Shell ctx={ctx} /> : <Navigate to="/login" replace />} />
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to={session ? "/app/dashboard" : "/login"} replace />} />
       </Routes>
 
       {
