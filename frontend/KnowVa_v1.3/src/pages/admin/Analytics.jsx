@@ -55,7 +55,7 @@ export default function Analytics({ ctx }) {
         </div>
       </Panel>
       <div className="dash-grid">
-        <Panel title="Submission Trends (Quarterly)"><TrendChart /></Panel>
+        <Panel title="Submission Trends (Quarterly)"><TrendChart projects={p} /></Panel>
         <Panel title="Reviewer Workload Distribution"><StatusDonut projects={p} /></Panel>
       </div>
     </>
