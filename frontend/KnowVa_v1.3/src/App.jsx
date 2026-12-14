@@ -209,8 +209,8 @@ export default function App() {
       });
       const p = result.project || result;
       const filesToUpload = [
-        ...(draft.manuscriptFile?.file ? [{ file: draft.manuscriptFile.file, name: draft.manuscriptFile.name }] : []),
-        ...(draft.files || []).filter(f => f?.file).map(f => ({ file: f.file, name: f.name }))
+        ...(draft.manuscriptFile?.file ? [{ file: draft.manuscriptFile.file, name: draft.manuscriptFile.name, category: 'manuscript' }] : []),
+        ...(draft.files || []).filter(f => f?.file).map(f => ({ file: f.file, name: f.name, category: 'supporting' }))
       ];
       const pendingInvites = (draft.authors || []).filter(a => a.linkStatus === 'Pending invitation');
 
@@ -218,6 +218,7 @@ export default function App() {
         Promise.allSettled(filesToUpload.map(async item => {
           const fd = new FormData();
           fd.append('file', item.file);
+          fd.append('category', item.category);
           const up = await apiRequest('/projects/' + encodeURIComponent(p.id) + '/manuscripts', {
             method: 'POST',
             formData: fd
@@ -226,6 +227,7 @@ export default function App() {
             id: up.manuscript.id,
             name: item.name,
             url: up.manuscript.fileUrl,
+            category: up.manuscript.category || item.category,
             version: up.manuscript.version,
             uploadedAt: up.manuscript.uploadedAt
           } : null;
