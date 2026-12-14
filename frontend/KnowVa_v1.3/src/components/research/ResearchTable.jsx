@@ -33,7 +33,11 @@ export default function ResearchTable({ projects, onOpen, compact = false }) {
                 !compact && <td>{p.lead}</td>
               }
 
-              <td>{p.date || 'Not submitted'}</td>
+              <td>
+                {p.status === 'Draft'
+                  ? 'Not submitted'
+                  : (p.date || (p.createdAt ? new Date(p.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Not submitted'))}
+              </td>
               <td>{p.stage}</td>
               {
                 !compact && <td>{p.reviewer || 'Unassigned'}</td>
