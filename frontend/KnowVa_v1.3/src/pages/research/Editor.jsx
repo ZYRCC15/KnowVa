@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Bold, BookOpen, Check, CheckCircle, ChevronRight, Clock, Italic, Lock, ShieldCheck, Underline } from 'lucide-react';
+import AttachedFilesList from '../../components/research/AttachedFilesList.jsx';
 import Button from '../../components/ui/Button.jsx';
 import { secNames } from '../../constants/workflow.js';
 import { isFinalRecord } from '../../utils/research.js';
@@ -110,6 +111,24 @@ export default function Editor({ ctx }) {
                 placeholder={`Start writing your ${section.toLowerCase()} here...`}
               />
             }
+            {(section === 'References' || section === 'Supporting Docs') && (() => {
+              const isRef = section === 'References';
+              // Step 3 manuscript uploads appear only under References; Step 4 (and legacy uncategorized) uploads appear only under Supporting Docs.
+              const sectionFiles = (p.files || []).filter(f =>
+                isRef ? f?.category === 'manuscript' : f?.category !== 'manuscript'
+              );
+              return (
+                <div style={{ marginTop: 18 }}>
+                  <strong style={{ display: 'block', fontSize: 13, marginBottom: 4 }}>
+                    {isRef ? 'Manuscript File (Step 3)' : 'Supporting Documents (Step 4)'}
+                  </strong>
+                  <AttachedFilesList
+                    files={sectionFiles}
+                    emptyMessage={isRef ? 'No manuscript file uploaded in Step 3 yet.' : 'No supporting documents uploaded in Step 4 yet.'}
+                  />
+                </div>
+              );
+            })()}
 
           </div>
         </div>

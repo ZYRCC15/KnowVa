@@ -3,6 +3,16 @@ import path from 'path';
 import { query } from '../db/pool.js';
 import { uploadToCloudinary } from '../utils/cloudinary.js';
 
+let docCategoryReady;
+// Ensures manuscripts.doc_category exists once per server process so Step 3 (manuscript) and Step 4 (supporting) uploads stay separated.
+function ensureDocCategoryColumn() {
+    if (!docCategoryReady) {
+        docCategoryReady = query(`ALTER TABLE manuscripts ADD COLUMN IF NOT EXISTS doc_category VARCHAR(32)`)
+            .catch(() => { docCategoryReady = null; });
+    }
+    return docCategoryReady;
+}
+
 // Maps database project_status enum values to human-readable frontend stages
 const STATUS_TO_STAGE = {
     DRAFT: 'Draft',
@@ -89,10 +99,13 @@ export async function getProjects(req, res) {
                     ) AS reviewer_name
              FROM research_projects rp
              JOIN users u ON u.user_id = rp.lead_researcher_id
-             ${isStudent ? `WHERE rp.lead_researcher_id = $1 OR rp.status = 'APPROVED' OR EXISTS (
-                 SELECT 1 FROM publication_records pub
-                 WHERE pub.project_id = rp.project_id AND pub.publication_status = 'PUBLISHED'
-             )` : ''}
+             ${isStudent ? `WHERE rp.lead_researcher_id = $1
+                OR rp.status = 'APPROVED'
+                OR EXISTS (SELECT 1 FROM project_authors pa WHERE pa.project_id = rp.project_id AND pa.user_id = $1)
+                OR EXISTS (
+                    SELECT 1 FROM publication_records pub
+                    WHERE pub.project_id = rp.project_id AND pub.publication_status = 'PUBLISHED'
+                )` : ''}
              ORDER BY rp.updated_at DESC
              LIMIT 100`,
             isStudent ? [req.userId] : []
@@ -140,9 +153,10 @@ export async function getProjects(req, res) {
                 p.authors = list;
             }
 
-            // Batch-fetch uploaded manuscripts/documents so Research Details -> Documents renders real links
+            // Batch-fetch uploaded manuscripts/documents so Research Details, Editor, and Faculty Review render real links
+            await ensureDocCategoryColumn();
             const msResult = await query(
-                `SELECT manuscript_id, project_id, version_number, file_url, uploaded_at
+                `SELECT manuscript_id, project_id, version_number, file_url, doc_category, uploaded_at
                  FROM manuscripts
                  WHERE project_id = ANY($1::int[])
                  ORDER BY version_number DESC, manuscript_id DESC`,
@@ -158,6 +172,7 @@ export async function getProjects(req, res) {
                     id: m.manuscript_id,
                     name: cleanName,
                     url: m.file_url,
+                    category: m.doc_category || null,
                     version: m.version_number,
                     uploadedAt: m.uploaded_at,
                 });
@@ -172,6 +187,93 @@ export async function getProjects(req, res) {
         console.error('Fetch projects error:', err.message);
         res.status(500).json({ message: 'Unable to load research projects.' });
     }
+}
+
+// Syncs project_authors rows for a project, ensuring the submitter stays Lead Author unless overridden
+async function syncProjectAuthors(projectId, projectTitle, authors, actorUserId, leadUserId = null) {
+    if (!Array.isArray(authors)) return [];
+
+    // Find previously linked user IDs so we only notify newly added co-authors
+    const prevRes = await query(
+        `SELECT user_id FROM project_authors WHERE project_id = $1 AND user_id IS NOT NULL`,
+        [projectId]
+    );
+    const prevUserIds = new Set(prevRes.rows.map(r => r.user_id));
+
+    // Ensure the project's lead_researcher_id is included as Lead Author if not already in the list
+    const list = [...authors];
+    if (leadUserId) {
+        const leadRes = await query(
+            `SELECT user_id, first_name, last_name, email, department FROM users WHERE user_id = $1`,
+            [leadUserId]
+        );
+        const leadUser = leadRes.rows[0];
+        if (leadUser) {
+            const alreadyIncluded = list.some(a =>
+                Number(a?.id) === leadUser.user_id ||
+                (a?.email && String(a.email).trim().toLowerCase() === leadUser.email.toLowerCase())
+            );
+            if (!alreadyIncluded) {
+                list.unshift({
+                    id: leadUser.user_id,
+                    name: `${leadUser.first_name} ${leadUser.last_name}`.trim(),
+                    email: leadUser.email,
+                    role: 'Lead Author',
+                    type: 'Internal',
+                    affiliation: leadUser.department || '',
+                });
+            }
+        }
+    }
+
+    if (list.length === 0) return [];
+    await query(`DELETE FROM project_authors WHERE project_id = $1`, [projectId]);
+
+    const saved = [];
+    for (let i = 0; i < list.length; i++) {
+        const a = list[i] || {};
+        if (!a.name && !a.email) continue;
+
+        let resolvedUserId = Number.isInteger(Number(a.id)) ? Number(a.id) : null;
+        let resolvedEmail = a.email ? String(a.email).trim().toLowerCase() : '';
+
+        if (!resolvedUserId && resolvedEmail) {
+            const uRes = await query(`SELECT user_id FROM users WHERE lower(email) = $1`, [resolvedEmail]);
+            resolvedUserId = uRes.rows[0]?.user_id || null;
+        }
+
+        // Only mark Lead Author if explicitly specified in role (never auto-promote an invited co-author)
+        const isLead = /lead/i.test(a.role || '');
+        const finalRole = a.role || (isLead ? 'Lead Author' : 'Co-Author');
+        await query(
+            `INSERT INTO project_authors (project_id, user_id, author_name, author_order, is_corresponding, affiliation)
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [projectId, resolvedUserId, a.name || resolvedEmail, i + 1, isLead, a.affiliation || a.department || null]
+        );
+
+        if (resolvedUserId && resolvedUserId !== actorUserId && !prevUserIds.has(resolvedUserId)) {
+            await query(
+                `INSERT INTO notifications (user_id, title, message, type)
+                 VALUES ($1, $2, $3, 'research')`,
+                [
+                    resolvedUserId,
+                    'Added as Co-Author',
+                    `You were added as ${finalRole} on "${projectTitle}".`,
+                ]
+            ).catch(() => {});
+        }
+
+        saved.push({
+            id: resolvedUserId,
+            name: a.name || resolvedEmail,
+            email: resolvedEmail,
+            role: finalRole,
+            type: resolvedUserId ? 'Internal' : (a.type || 'External'),
+            affiliation: a.affiliation || '',
+            linkStatus: resolvedUserId ? 'Linked' : (a.linkStatus || 'External'),
+        });
+    }
+    return saved;
 }
 
 // Assigns a faculty reviewer/adviser to a project by creating an initial manuscript + peer_reviews row if needed
@@ -213,7 +315,7 @@ async function assignReviewerIfPresent(projectId, targetEmail, fallbackFileUrl =
 // Creates a new research project (as DRAFT or SUBMITTED) for the signed-in user
 export async function createProject(req, res) {
     try {
-        const { title, abstract, keywords, conceptPaperUrl, submit, advisorEmail, reviewerEmail } = req.body || {};
+        const { title, abstract, keywords, conceptPaperUrl, submit, advisorEmail, reviewerEmail, authors } = req.body || {};
         if (!title || !title.trim()) {
             return res.status(400).json({ message: 'Project title is required.' });
         }
@@ -229,32 +331,20 @@ export async function createProject(req, res) {
         );
 
         const project = rows[0];
-        const targetReviewerEmail = (reviewerEmail || advisorEmail || '').trim().toLowerCase();
+        const savedAuthors = await syncProjectAuthors(project.project_id, project.title, authors, req.userId, project.lead_researcher_id);
+        const authorAdvisorEmail = Array.isArray(authors)
+            ? authors.find(a => /advisor|reviewer/i.test(a?.role || ''))?.email
+            : '';
+        const assignedEmail = await assignReviewerIfPresent(
+            project.project_id,
+            reviewerEmail || advisorEmail || authorAdvisorEmail,
+            conceptPaperUrl
+        );
+        if (assignedEmail) project.reviewer_email = assignedEmail;
 
-        // If a faculty adviser/reviewer was selected, create an initial manuscript + peer_reviews assignment
-        if (targetReviewerEmail) {
-            const reviewerRes = await query(
-                `SELECT user_id, email FROM users WHERE lower(email) = $1 AND is_active = TRUE`,
-                [targetReviewerEmail]
-            );
-            const reviewer = reviewerRes.rows[0];
-            if (reviewer) {
-                const msRes = await query(
-                    `INSERT INTO manuscripts (project_id, version_number, file_url)
-                     VALUES ($1, 1, $2)
-                     RETURNING manuscript_id`,
-                    [project.project_id, conceptPaperUrl || `PROJECT-${project.project_id}-V1.pdf`]
-                );
-                await query(
-                    `INSERT INTO peer_reviews (manuscript_id, reviewer_id, review_status)
-                     VALUES ($1, $2, 'ASSIGNED'::review_status)`,
-                    [msRes.rows[0].manuscript_id, reviewer.user_id]
-                );
-                project.reviewer_email = reviewer.email;
-            }
-        }
-
-        res.status(201).json({ project: formatProject(project) });
+        const formatted = formatProject(project);
+        if (savedAuthors.length) formatted.authors = savedAuthors;
+        res.status(201).json({ project: formatted });
     } catch (err) {
         console.error('Create project error:', err.message);
         res.status(500).json({ message: 'Unable to create research project.' });
@@ -264,7 +354,7 @@ export async function createProject(req, res) {
 // Updates an existing research project (title, abstract, keywords, status) if the user is authorized
 export async function updateProject(req, res) {
     try {
-        const { title, abstract, keywords, conceptPaperUrl, status, sections, reviewerEmail, advisorEmail } = req.body || {};
+        const { title, abstract, keywords, conceptPaperUrl, status, sections, reviewerEmail, advisorEmail, authors } = req.body || {};
         const nextTitle = title ?? (sections?.Title || null);
         const nextAbstract = abstract ?? (sections?.Abstract || null);
         const rawKeywords = keywords ?? sections?.Keywords;
@@ -286,7 +376,7 @@ export async function updateProject(req, res) {
                  concept_paper_url = COALESCE($4, concept_paper_url),
                  status            = COALESCE($5::project_status, status)
              WHERE project_id = $6
-               ${isStudent ? 'AND lead_researcher_id = $7' : ''}
+               ${isStudent ? 'AND (lead_researcher_id = $7 OR EXISTS (SELECT 1 FROM project_authors pa WHERE pa.project_id = research_projects.project_id AND pa.user_id = $7))' : ''}
              RETURNING project_id, lead_researcher_id, title, abstract, keywords, concept_paper_url, status, created_at, updated_at`,
             isStudent
                 ? [nextTitle ?? null, nextAbstract ?? null, keywordsText, conceptPaperUrl ?? null, status ?? null, req.params.id, req.userId]
@@ -300,7 +390,11 @@ export async function updateProject(req, res) {
         const assignedEmail = await assignReviewerIfPresent(req.params.id, reviewerEmail || advisorEmail, conceptPaperUrl);
         if (assignedEmail) rows[0].reviewer_email = assignedEmail;
 
-        res.json({ project: formatProject(rows[0]) });
+        const savedAuthors = await syncProjectAuthors(req.params.id, rows[0].title, authors, req.userId, rows[0].lead_researcher_id);
+        const formatted = formatProject(rows[0]);
+        if (savedAuthors.length) formatted.authors = savedAuthors;
+
+        res.json({ project: formatted });
     } catch (err) {
         console.error('Update project error:', err.message);
         res.status(500).json({ message: 'Unable to update research project.' });
@@ -335,6 +429,8 @@ export async function uploadManuscript(req, res) {
         }
 
         const projectId = req.params.id;
+        const docCategory = req.body?.category === 'manuscript' ? 'manuscript' : 'supporting';
+        await ensureDocCategoryColumn();
         const ext = path.extname(req.file.originalname || '').toLowerCase() || '.pdf';
         const baseName = path.basename(req.file.originalname || 'manuscript', ext)
             .replace(/[^a-zA-Z0-9._-]+/g, '_')
@@ -365,27 +461,28 @@ export async function uploadManuscript(req, res) {
         // Replace placeholder V1 row if one exists from reviewer assignment; otherwise insert next version
         const placeholder = await query(
             `UPDATE manuscripts
-             SET file_url = $1, uploaded_at = CURRENT_TIMESTAMP
-             WHERE project_id = $2 AND file_url = $3
+             SET file_url = $1, doc_category = $2, uploaded_at = CURRENT_TIMESTAMP
+             WHERE project_id = $3 AND file_url = $4
              RETURNING manuscript_id AS id, project_id AS "projectId", version_number AS version,
-                       file_url AS "fileUrl", ai_validation_status AS "aiValidationStatus",
+                       file_url AS "fileUrl", doc_category AS "category", ai_validation_status AS "aiValidationStatus",
                        uploaded_at AS "uploadedAt"`,
-            [fileUrl, projectId, `PROJECT-${projectId}-V1.pdf`]
+            [fileUrl, docCategory, projectId, `PROJECT-${projectId}-V1.pdf`]
         );
 
         const rows = placeholder.rows.length
             ? placeholder.rows
             : (await query(
-                `INSERT INTO manuscripts (project_id, version_number, file_url)
+                `INSERT INTO manuscripts (project_id, version_number, file_url, doc_category)
                  VALUES (
                      $1,
                      (SELECT COALESCE(MAX(version_number), 0) + 1 FROM manuscripts WHERE project_id = $1),
-                     $2
+                     $2,
+                     $3
                  )
                  RETURNING manuscript_id AS id, project_id AS "projectId", version_number AS version,
-                           file_url AS "fileUrl", ai_validation_status AS "aiValidationStatus",
+                           file_url AS "fileUrl", doc_category AS "category", ai_validation_status AS "aiValidationStatus",
                            uploaded_at AS "uploadedAt"`,
-                [projectId, fileUrl]
+                [projectId, fileUrl, docCategory]
             )).rows;
 
         res.status(201).json({ manuscript: rows[0] });

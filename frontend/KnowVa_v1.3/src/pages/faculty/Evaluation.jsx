@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { BookOpen, Lock, ShieldAlert } from 'lucide-react';
 import { apiRequest } from '../../api/client.js';
+import AttachedFilesList from '../../components/research/AttachedFilesList.jsx';
 import Button from '../../components/ui/Button.jsx';
 import { secNames } from '../../constants/workflow.js';
 import { assignedReviewsFor, isFinalRecord } from '../../utils/research.js';
@@ -91,7 +92,7 @@ export default function Evaluation({ ctx }) {
       <aside className="evaluation-nav">
         <div className="evaluation-nav-brand"><BookOpen size={17} /> MANUSCRIPT</div>
         {
-          secNames.filter(x => x !== 'Title' && x !== 'Supporting Docs').map((s, i) => <a key={s} href={'#review-' + s}>{i + 1}. {s}</a>)
+          secNames.filter(x => x !== 'Title').map((s, i) => <a key={s} href={'#review-' + s}>{i + 1}. {s}</a>)
         }
 
         <div className="eval-author">RESEARCHER INFO <b>{p?.lead}</b> <small>{p?.department}</small></div>
@@ -106,15 +107,33 @@ export default function Evaluation({ ctx }) {
         <article className="evaluation-paper">
           <h2>{p.title}</h2>
           {
-            secNames.filter(x => x !== 'Title' && x !== 'Supporting Docs').map((s, i) => <section id={'review-' + s} key={s}>
-              <h3>{i + 1}. {s}</h3>
-              <p>
-                {
-                  p.sections?.[s] || `No ${s.toLowerCase()} content has been uploaded to the sample manuscript yet.`
-                }
-
-              </p>
-            </section>)
+            secNames.filter(x => x !== 'Title').map((s, i) => {
+              const fallbackText = s === 'Abstract' ? p.abstract : s === 'Keywords' ? p.keywords : '';
+              const sectionText = p.sections?.[s] || fallbackText;
+              const isRef = s === 'References';
+              const isSup = s === 'Supporting Docs';
+              const showFiles = isRef || isSup;
+              // Step 3 manuscript uploads appear only under References; Step 4 (and legacy uncategorized) uploads appear only under Supporting Docs.
+              const sectionFiles = (p.files || []).filter(f =>
+                isRef ? f?.category === 'manuscript' : f?.category !== 'manuscript'
+              );
+              return (
+                <section id={'review-' + s} key={s}>
+                  <h3>{i + 1}. {s}</h3>
+                  <p>
+                    {
+                      sectionText || (showFiles && sectionFiles.length ? 'Uploaded file(s) attached below.' : `No ${s.toLowerCase()} content has been uploaded to this manuscript yet.`)
+                    }
+                  </p>
+                  {showFiles && (
+                    <AttachedFilesList
+                      files={sectionFiles}
+                      emptyMessage={isRef ? 'No manuscript file uploaded in Step 3 yet.' : 'No supporting documents uploaded in Step 4 yet.'}
+                    />
+                  )}
+                </section>
+              );
+            })
           }
 
         </article>
