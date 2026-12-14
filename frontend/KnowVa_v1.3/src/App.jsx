@@ -138,7 +138,13 @@ export default function App() {
     if (!IS_DEMO) {
       try {
         const data = await apiRequest('/projects/' + encodeURIComponent(id), { method: 'PATCH', body: patch });
-        setProjects(v => v.map(x => x.id === id ? (data.project || data) : x));
+        const updated = data.project || data;
+        setProjects(v => v.map(x => String(x.id) === String(id) ? {
+          ...x,
+          ...updated,
+          files: updated.files?.length ? updated.files : x.files,
+          authors: updated.authors?.length ? updated.authors : x.authors
+        } : x));
         notify('Research updated', 'Saved on the server.');
         return true
       } catch (e) {
