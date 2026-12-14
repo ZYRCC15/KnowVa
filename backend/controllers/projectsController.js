@@ -213,7 +213,7 @@ async function assignReviewerIfPresent(projectId, targetEmail, fallbackFileUrl =
 // Creates a new research project (as DRAFT or SUBMITTED) for the signed-in user
 export async function createProject(req, res) {
     try {
-        const { title, abstract, keywords, conceptPaperUrl, submit, advisorEmail, reviewerEmail, authors } = req.body || {};
+        const { title, abstract, keywords, conceptPaperUrl, submit, advisorEmail, reviewerEmail } = req.body || {};
         if (!title || !title.trim()) {
             return res.status(400).json({ message: 'Project title is required.' });
         }
@@ -229,15 +229,30 @@ export async function createProject(req, res) {
         );
 
         const project = rows[0];
-        const authorAdvisorEmail = Array.isArray(authors)
-            ? authors.find(a => /advisor|reviewer/i.test(a?.role || ''))?.email
-            : '';
-        const assignedEmail = await assignReviewerIfPresent(
-            project.project_id,
-            reviewerEmail || advisorEmail || authorAdvisorEmail,
-            conceptPaperUrl
-        );
-        if (assignedEmail) project.reviewer_email = assignedEmail;
+        const targetReviewerEmail = (reviewerEmail || advisorEmail || '').trim().toLowerCase();
+
+        // If a faculty adviser/reviewer was selected, create an initial manuscript + peer_reviews assignment
+        if (targetReviewerEmail) {
+            const reviewerRes = await query(
+                `SELECT user_id, email FROM users WHERE lower(email) = $1 AND is_active = TRUE`,
+                [targetReviewerEmail]
+            );
+            const reviewer = reviewerRes.rows[0];
+            if (reviewer) {
+                const msRes = await query(
+                    `INSERT INTO manuscripts (project_id, version_number, file_url)
+                     VALUES ($1, 1, $2)
+                     RETURNING manuscript_id`,
+                    [project.project_id, conceptPaperUrl || `PROJECT-${project.project_id}-V1.pdf`]
+                );
+                await query(
+                    `INSERT INTO peer_reviews (manuscript_id, reviewer_id, review_status)
+                     VALUES ($1, $2, 'ASSIGNED'::review_status)`,
+                    [msRes.rows[0].manuscript_id, reviewer.user_id]
+                );
+                project.reviewer_email = reviewer.email;
+            }
+        }
 
         res.status(201).json({ project: formatProject(project) });
     } catch (err) {
