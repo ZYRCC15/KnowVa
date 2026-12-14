@@ -243,7 +243,6 @@ export default function NewSubmission({ ctx }) {
               onChange={e => upd('objectives', e.target.value)}
               placeholder="List the primary and secondary objectives of your research..."
             />
-          // Step 2: Co-author lookup/invitation and optional faculty adviser assignment.
           </div> : step === 1 ? <>
             <div className="author-list">
               {
@@ -355,7 +354,6 @@ export default function NewSubmission({ ctx }) {
               }
 
             </div>
-          // Step 3: Manuscript upload (PDF/DOCX) or section-by-section online drafting, plus readiness validator modal.
           </> : step === 2 ? <div className="wizard-fields">
             <div className="manuscript-method-heading">
               <div>
@@ -412,10 +410,7 @@ export default function NewSubmission({ ctx }) {
                     <div>
                       <b>{d.manuscriptFile.name}</b>
                       <small>
-                        {Math.round(d.manuscriptFile.size / 1024)}
-                        KB •
-                        {d.manuscriptFile.type.toUpperCase()}
-                        • Demo selection only
+                        {Math.round(d.manuscriptFile.size / 1024)} KB • {d.manuscriptFile.type.toUpperCase()}
                       </small>
                     </div>
 
@@ -433,11 +428,6 @@ export default function NewSubmission({ ctx }) {
                     </button>
                   </div>
                 }
-
-                <div className="notice-inline">
-                  <Info size={16} />
-                  Your file name and size are saved in this frontend demo. The file's contents are not uploaded or preserved after refresh until the backend is connected.
-                </div>
               </> : <>
                 {
                   ['Overview', 'Introduction', 'Methodology', 'Results', 'Discussion', 'Conclusion', 'References'].map(s => <div key={s}>
@@ -454,7 +444,6 @@ export default function NewSubmission({ ctx }) {
               </>
             }
 
-          // Step 4: Supporting research documents drag-and-drop attachment list.
           </div> : step === 3 ? <>
             <div
               className="upload-zone"
@@ -499,11 +488,6 @@ export default function NewSubmission({ ctx }) {
               }
 
             </div>
-            <p className="notice-inline">
-              <Info size={16} />
-              This frontend stores document names and sizes only. Uploading, extracting, and saving file contents requires the backend.
-            </p>
-          {/* Step 5: Read-only summary review of all entered metadata, authors, and files prior to submission. */}
           </> : <div className="review-summary">
             <InfoField label="RESEARCH TITLE" value={d.title} />
             <InfoField label="ABSTRACT" value={d.abstract} />
@@ -523,10 +507,6 @@ export default function NewSubmission({ ctx }) {
               value={d.manuscriptFile?.name || 'Manual editing / not uploaded yet'}
             />
             <InfoField label="DOCUMENTS" value={(d.files || []).map(f => f.name).join(', ')} />
-            <div className="notice-inline">
-              <Info size={16} />
-              Submitting will create a demo record in Initial Screening.
-            </div>
           </div>
         }
 
