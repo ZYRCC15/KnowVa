@@ -90,11 +90,16 @@ export default function App() {
 
     refresh();
 
-    // Re-syncs projects when the browser tab regains focus so newly shared co-author papers appear without a full reload.
+    // Re-syncs projects and reviews when the browser tab regains focus so newly shared papers or reviewer feedback appear without a full reload.
     const onFocus = () => {
       apiRequest('/projects')
         .then(data => {
           if (live) setProjects(Array.isArray(data) ? data : (data.items || data.projects || []));
+        })
+        .catch(() => {});
+      apiRequest('/reviews')
+        .then(data => {
+          if (live) setReviews(Array.isArray(data) ? data : (data.items || data.reviews || []));
         })
         .catch(() => {});
     };
